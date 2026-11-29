@@ -1,4 +1,8 @@
-"""Point-of-sale purchases and receipt generation router (ConOps 6.5.1, 6.6, SXFT5-215)."""
+"""Point-of-sale purchases and receipts (ConOps 6.5.1, 6.6).
+
+SXFT5-206 POST /purchases, SXFT5-207 payment types, SXFT5-208 signature,
+SXFT5-209 GET /purchases/{id}/receipt.
+"""
 import json
 import uuid
 from datetime import datetime, timezone
@@ -47,6 +51,7 @@ def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: Us
         f"Patient:        {patient_display}",
         f"Payment Method: {purchase.payment_method.upper()}",
         f"Status:         {purchase.status.upper()}",
+        f"Signed By:      {purchase.signature_name or 'NOT SIGNED'}",
         "--------------------------------------------------",
         f"{'Item Description':<36} {'Amount':>11}",
         "--------------------------------------------------",
@@ -67,16 +72,63 @@ def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: Us
     return "\n".join(lines)
 
 
+def build_receipt_response(purchase: Purchase, patient: Patient | None, cashier: User | None) -> ReceiptResponse:
+    """Turn a saved purchase into the receipt the API returns."""
+    patient_name = f"{patient.first_name} {patient.last_name}" if patient else None
+    cashier_name = (cashier.email or cashier.username) if cashier else None
+    return ReceiptResponse(
+        id=purchase.id,
+        receipt_number=purchase.receipt_number,
+        patient_id=purchase.patient_id,
+        patient_name=patient_name,
+        cashier_id=purchase.cashier_id,
+        cashier_name=cashier_name,
+        total=float(purchase.total),
+        payment_method=purchase.payment_method,
+        status=purchase.status,
+        items=purchase.items,
+        notes=purchase.notes,
+        signature_confirmed=purchase.signature_confirmed,
+        signature_name=purchase.signature_name,
+        signed_at=purchase.signed_at,
+        created_at=purchase.created_at,
+        formatted_receipt=format_receipt_text(purchase, patient, cashier),
+    )
+
+
+def get_purchase_or_404(db: Session, purchase_id: int) -> Purchase:
+    purchase = (
+        db.query(Purchase)
+        .options(selectinload(Purchase.patient), selectinload(Purchase.cashier))
+        .filter(Purchase.id == purchase_id)
+        .first()
+    )
+    if purchase is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Purchase with ID {purchase_id} not found",
+        )
+    return purchase
+
+
 @router.post("", response_model=ReceiptResponse, status_code=status.HTTP_201_CREATED)
 def create_purchase(
     body: PurchaseCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(*CASHIER_ROLES)),
 ):
-    """Complete a point-of-sale purchase and generate an official receipt (SXFT5-215).
+    """Complete a point-of-sale purchase and return its receipt (SXFT5-206).
 
-    Requires cashier, billing, or manager role. Logs purchase_completed audit event.
+    Needs a cashier, billing or manager role, a cash/debit/credit payment
+    type (SXFT5-207) and the customer's signature (SXFT5-208).
+    Logs a purchase_completed activity event.
     """
+    if not body.signature_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Customer must confirm and sign before the purchase is completed",
+        )
+
     patient = None
     if body.patient_id is not None:
         patient = db.get(Patient, body.patient_id)
@@ -88,7 +140,14 @@ def create_purchase(
 
     items_data = [item.model_dump() for item in body.items]
     computed_total = sum(Decimal(str(item["amount"])) for item in items_data)
-    total_val = Decimal(str(body.total)) if body.total is not None else computed_total
+    # The total always comes from the line items so a client can't change the price.
+    cents = Decimal("0.01")
+    if body.total is not None and Decimal(str(body.total)).quantize(cents) != computed_total.quantize(cents):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Total does not match the sum of the line items",
+        )
+    total_val = computed_total
 
     # Generate unique receipt number: RCP-YYYYMMDD-XXXX
     date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -100,10 +159,13 @@ def create_purchase(
         patient_id=body.patient_id,
         cashier_id=current_user.id,
         total=total_val,
-        payment_method=body.payment_method.lower(),
+        payment_method=body.payment_method,
         status="completed",
         items_json=json.dumps(items_data),
         notes=body.notes,
+        signature_confirmed=True,
+        signature_name=body.signature_name,
+        signed_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc),
     )
     db.add(purchase)
@@ -127,67 +189,29 @@ def create_purchase(
     db.commit()
     db.refresh(purchase)
 
-    patient_name = (
-        f"{patient.first_name} {patient.last_name}" if patient else None
-    )
-    formatted = format_receipt_text(purchase, patient, current_user)
-
-    return ReceiptResponse(
-        id=purchase.id,
-        receipt_number=purchase.receipt_number,
-        patient_id=purchase.patient_id,
-        patient_name=patient_name,
-        cashier_id=current_user.id,
-        cashier_name=current_user.email or current_user.username,
-        total=float(purchase.total),
-        payment_method=purchase.payment_method,
-        status=purchase.status,
-        items=purchase.items,
-        notes=purchase.notes,
-        created_at=purchase.created_at,
-        formatted_receipt=formatted,
-    )
+    return build_receipt_response(purchase, patient, current_user)
 
 
-@router.get("/{purchase_id}", response_model=ReceiptResponse)
+@router.get("/{purchase_id}/receipt", response_model=ReceiptResponse)
 def get_purchase_receipt(
     purchase_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(*CASHIER_ROLES)),
 ):
-    """Retrieve an existing purchase receipt by purchase ID (SXFT5-215)."""
-    purchase = (
-        db.query(Purchase)
-        .options(selectinload(Purchase.patient), selectinload(Purchase.cashier))
-        .filter(Purchase.id == purchase_id)
-        .first()
-    )
-    if purchase is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Purchase with ID {purchase_id} not found",
-        )
+    """Get the receipt for a purchase (SXFT5-209)."""
+    purchase = get_purchase_or_404(db, purchase_id)
+    return build_receipt_response(purchase, purchase.patient, purchase.cashier)
 
-    patient = purchase.patient
-    cashier = purchase.cashier
-    patient_name = f"{patient.first_name} {patient.last_name}" if patient else None
-    formatted = format_receipt_text(purchase, patient, cashier)
 
-    return ReceiptResponse(
-        id=purchase.id,
-        receipt_number=purchase.receipt_number,
-        patient_id=purchase.patient_id,
-        patient_name=patient_name,
-        cashier_id=purchase.cashier_id,
-        cashier_name=cashier.email if cashier else None,
-        total=float(purchase.total),
-        payment_method=purchase.payment_method,
-        status=purchase.status,
-        items=purchase.items,
-        notes=purchase.notes,
-        created_at=purchase.created_at,
-        formatted_receipt=formatted,
-    )
+@router.get("/{purchase_id}", response_model=ReceiptResponse)
+def get_purchase(
+    purchase_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(*CASHIER_ROLES)),
+):
+    """Get a purchase by ID. Returns the same data as /receipt."""
+    purchase = get_purchase_or_404(db, purchase_id)
+    return build_receipt_response(purchase, purchase.patient, purchase.cashier)
 
 
 @router.get("", response_model=list[ReceiptResponse])
@@ -205,28 +229,4 @@ def list_purchases(
     if patient_id is not None:
         query = query.filter(Purchase.patient_id == patient_id)
 
-    purchases = query.all()
-    results = []
-    for p in purchases:
-        patient = p.patient
-        cashier = p.cashier
-        patient_name = f"{patient.first_name} {patient.last_name}" if patient else None
-        formatted = format_receipt_text(p, patient, cashier)
-        results.append(
-            ReceiptResponse(
-                id=p.id,
-                receipt_number=p.receipt_number,
-                patient_id=p.patient_id,
-                patient_name=patient_name,
-                cashier_id=p.cashier_id,
-                cashier_name=cashier.email if cashier else None,
-                total=float(p.total),
-                payment_method=p.payment_method,
-                status=p.status,
-                items=p.items,
-                notes=p.notes,
-                created_at=p.created_at,
-                formatted_receipt=formatted,
-            )
-        )
-    return results
+    return [build_receipt_response(p, p.patient, p.cashier) for p in query.all()]

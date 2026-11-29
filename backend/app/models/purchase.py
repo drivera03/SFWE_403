@@ -4,6 +4,7 @@ from decimal import Decimal
 import json
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Numeric,
@@ -28,11 +29,16 @@ class Purchase(Base):
     cashier_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
 
     total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    payment_method: Mapped[str] = mapped_column(String(50))  # "cash", "credit_card", "debit_card", "insurance"
+    payment_method: Mapped[str] = mapped_column(String(50))  # "cash", "debit_card", "credit_card" (SXFT5-207)
     status: Mapped[str] = mapped_column(String(50), default="completed")  # "completed", "refunded"
 
     items_json: Mapped[str] = mapped_column(Text, default="[]")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Signature confirmation (SXFT5-208)
+    signature_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    signature_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
