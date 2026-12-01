@@ -1,4 +1,4 @@
-"""QA Unit Tests for End-to-End Purchase and Receipt Generation (SXFT5-215)."""
+"""Tests for purchases and receipts (SXFT5-205 to SXFT5-209, SXFT5-215)."""
 import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-purchase-testing-32chars")
@@ -66,6 +66,8 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
                 {"description": "Venipuncture Blood Draw", "amount": 25.50, "test_id": None},
             ],
             "notes": "Patient presented insurance co-pay authorization.",
+            "signature_confirmed": True,
+            "signature_name": "Miles Davis",
         }
 
         # 1. Complete point-of-sale purchase
@@ -94,7 +96,7 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
         self.assertIn("CREDIT_CARD", receipt_text)
 
         # 4. Confirm receipt can be retrieved via GET endpoint
-        get_res = self.client.get(f"/purchases/{purchase_id}")
+        get_res = self.client.get(f"/purchases/{purchase_id}/receipt")
         self.assertEqual(get_res.status_code, 200)
         get_data = get_res.json()
         self.assertEqual(get_data["receipt_number"], receipt_number)
@@ -127,6 +129,8 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
             "items": [
                 {"description": "Rapid Strep Test", "amount": 35.00},
             ],
+            "signature_confirmed": True,
+            "signature_name": "Walk-In Customer",
         }
         res = self.client.post("/purchases", json=payload)
         self.assertEqual(res.status_code, 201)
@@ -143,6 +147,8 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
         payload = {
             "payment_method": "cash",
             "items": [{"description": "Lab Panel", "amount": 50.00}],
+            "signature_confirmed": True,
+            "signature_name": "Someone",
         }
         res = self.client.post("/purchases", json=payload)
         self.assertEqual(res.status_code, 403)
@@ -154,10 +160,141 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
                 id=12, email=f"{r}@clms.local", username=r, role=r
             )
             res = self.client.post("/purchases", json={
-                "payment_method": "check",
+                "payment_method": "cash",
                 "items": [{"description": "Test Panel", "amount": 60.00}],
+                "signature_confirmed": True,
+                "signature_name": "Test Customer",
             })
             self.assertEqual(res.status_code, 201, f"Role {role_name} should be authorized")
+
+    # ---- helpers for the tests below ----
+    def _payload(self, **changes):
+        payload = {
+            "patient_id": self.patient_id,
+            "payment_method": "cash",
+            "items": [{"description": "CBC", "amount": 45.00}],
+            "signature_confirmed": True,
+            "signature_name": "Miles Davis",
+        }
+        payload.update(changes)
+        return payload
+
+    # ---- SXFT5-205: purchases table + migration ----
+    def test_migration_creates_table_and_adds_signature_columns(self):
+        from sqlalchemy import inspect, text
+        from app.migrate_purchases import migrate_purchases
+
+        mig_engine = create_engine("sqlite://", poolclass=StaticPool)
+        Base.metadata.create_all(mig_engine, tables=[Patient.__table__, models.User.__table__])
+        # An old purchases table without the signature columns
+        with mig_engine.begin() as conn:
+            conn.execute(text("CREATE TABLE purchases (id INTEGER PRIMARY KEY, receipt_number VARCHAR(50))"))
+
+        migrate_purchases(mig_engine)
+        migrate_purchases(mig_engine)  # running twice is safe
+
+        columns = {c["name"] for c in inspect(mig_engine).get_columns("purchases")}
+        self.assertTrue({"signature_confirmed", "signature_name", "signed_at"} <= columns)
+
+    def test_migration_creates_purchases_table_when_missing(self):
+        from sqlalchemy import inspect
+        from app.migrate_purchases import migrate_purchases
+
+        mig_engine = create_engine("sqlite://", poolclass=StaticPool)
+        Base.metadata.create_all(mig_engine, tables=[Patient.__table__, models.User.__table__])
+        migrate_purchases(mig_engine)
+        self.assertTrue(inspect(mig_engine).has_table("purchases"))
+
+    # ---- SXFT5-206: POST /purchases ----
+    def test_total_comes_from_line_items(self):
+        res = self.client.post("/purchases", json=self._payload(
+            items=[{"description": "A", "amount": 10.25}, {"description": "B", "amount": 4.75}],
+        ))
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.json()["total"], 15.00)
+
+    def test_wrong_total_rejected(self):
+        res = self.client.post("/purchases", json=self._payload(total=1.00))
+        self.assertEqual(res.status_code, 400)
+        db = TestingSession()
+        self.assertEqual(db.query(Purchase).count(), 0)
+        db.close()
+
+    def test_unknown_patient_returns_404(self):
+        res = self.client.post("/purchases", json=self._payload(patient_id=9999))
+        self.assertEqual(res.status_code, 404)
+
+    def test_empty_items_rejected(self):
+        res = self.client.post("/purchases", json=self._payload(items=[]))
+        self.assertEqual(res.status_code, 422)
+
+    # ---- SXFT5-207: payment types ----
+    def test_cash_debit_and_credit_accepted(self):
+        for method in ("cash", "debit_card", "credit_card", "CASH"):
+            res = self.client.post("/purchases", json=self._payload(payment_method=method))
+            self.assertEqual(res.status_code, 201, method)
+            self.assertEqual(res.json()["payment_method"], method.lower())
+
+    def test_other_payment_types_rejected(self):
+        for method in ("insurance", "check", "bitcoin", ""):
+            res = self.client.post("/purchases", json=self._payload(payment_method=method))
+            self.assertEqual(res.status_code, 422, method)
+
+    # ---- SXFT5-208: signature confirmation ----
+    def test_signature_is_stored_on_purchase(self):
+        res = self.client.post("/purchases", json=self._payload(signature_name="  Miles Davis  "))
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertTrue(data["signature_confirmed"])
+        self.assertEqual(data["signature_name"], "Miles Davis")
+        self.assertIsNotNone(data["signed_at"])
+        self.assertIn("Signed By:      Miles Davis", data["formatted_receipt"])
+
+        db = TestingSession()
+        purchase = db.get(Purchase, data["id"])
+        self.assertTrue(purchase.signature_confirmed)
+        self.assertEqual(purchase.signature_name, "Miles Davis")
+        self.assertIsNotNone(purchase.signed_at)
+        db.close()
+
+    def test_unconfirmed_signature_rejected(self):
+        res = self.client.post("/purchases", json=self._payload(signature_confirmed=False))
+        self.assertEqual(res.status_code, 400)
+        db = TestingSession()
+        self.assertEqual(db.query(Purchase).count(), 0)
+        db.close()
+
+    def test_missing_or_blank_signature_rejected(self):
+        payload = self._payload()
+        del payload["signature_name"]
+        self.assertEqual(self.client.post("/purchases", json=payload).status_code, 422)
+        res = self.client.post("/purchases", json=self._payload(signature_name="   "))
+        self.assertEqual(res.status_code, 422)
+
+    # ---- SXFT5-209: GET /purchases/{id}/receipt ----
+    def test_receipt_endpoint_returns_saved_receipt(self):
+        created = self.client.post("/purchases", json=self._payload()).json()
+        res = self.client.get(f"/purchases/{created['id']}/receipt")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["receipt_number"], created["receipt_number"])
+        self.assertEqual(data["patient_name"], "Miles Davis")
+        self.assertEqual(data["signature_name"], "Miles Davis")
+        self.assertIn(created["receipt_number"], data["formatted_receipt"])
+        self.assertIn("Signed By:      Miles Davis", data["formatted_receipt"])
+        self.assertIn("45.00", data["formatted_receipt"])
+
+    def test_receipt_for_missing_purchase_returns_404(self):
+        res = self.client.get("/purchases/9999/receipt")
+        self.assertEqual(res.status_code, 404)
+
+    def test_receipt_blocked_for_unauthorized_role(self):
+        created = self.client.post("/purchases", json=self._payload()).json()
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id=9, email="tech@clms.local", username="tech", role="technician"
+        )
+        res = self.client.get(f"/purchases/{created['id']}/receipt")
+        self.assertEqual(res.status_code, 403)
 
 
 if __name__ == "__main__":

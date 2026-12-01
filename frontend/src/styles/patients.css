@@ -846,14 +846,25 @@
   padding-left: 20px;
 }
 
-/* Print optimization for specimen tube barcode label printing */
 @media print {
   body * {
     visibility: hidden;
   }
   .printable-barcode-label,
-  .printable-barcode-label * {
+  .printable-barcode-label *,
+  .printable-receipt,
+  .printable-receipt * {
     visibility: visible;
+  }
+  .printable-receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    margin: 0 !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
   .printable-barcode-label {
     position: fixed;

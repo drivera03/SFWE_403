@@ -92,7 +92,7 @@ export const createPurchase = async (purchaseData) => {
 };
 
 export const getPurchaseReceipt = async (purchaseId) => {
-  const res = await api.get(`/purchases/${purchaseId}`);
+  const res = await api.get(`/purchases/${purchaseId}/receipt`);
   return res.data;
 };
 
