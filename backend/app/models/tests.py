@@ -5,6 +5,7 @@ from decimal import Decimal
 from app.models.user import User
 from app.models.patient import Patient
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -104,6 +106,10 @@ class Test(Base):
     )
     results_received_datetime: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
+    )
+    # Critical-result flag; server default backfills existing rows as not critical.
+    is_critical: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
     )
 
     # Health insurance and billing

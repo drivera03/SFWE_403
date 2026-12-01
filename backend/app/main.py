@@ -31,6 +31,9 @@ def ensure_schema_columns():
         ("insurance_provider", "VARCHAR(200)"),
         ("policy_number", "VARCHAR(100)"),
     ]
+    test_columns = [
+        ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ]
 
     with engine.connect() as conn:
         for col_name, col_type in user_columns:
@@ -53,6 +56,18 @@ def ensure_schema_columns():
                 try:
                     conn.rollback()
                     conn.execute(text(f"ALTER TABLE patients ADD COLUMN {col_name} {col_type};"))
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+
+        for col_name, col_type in test_columns:
+            try:
+                conn.execute(text(f"ALTER TABLE tests ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                    conn.execute(text(f"ALTER TABLE tests ADD COLUMN {col_name} {col_type};"))
                     conn.commit()
                 except Exception:
                     conn.rollback()
