@@ -1,16 +1,26 @@
 import { api } from './api';
 
-export const MACHINE_RESULTS_ROLES = ['technician', 'lab_technician', 'lab_manager', 'manager'];
-export const canUploadMachineResults = (role) => MACHINE_RESULTS_ROLES.includes(role?.toLowerCase());
+// Analyzer results an import could not apply to a test (unmatched or duplicate).
+export const getMachineResultFailures = async ({ status = 'open', reason } = {}) => {
+  const params = { status };
+  if (reason) params.reason = reason;
+  const res = await api.get('/machine-results/failures', { params });
+  return Array.isArray(res.data) ? res.data : [];
+};
 
-export async function ingestMachineResults(file, source, messageId) {
-  const form = new FormData();
-  form.append('file', file);
-  form.append('source', source.trim());
-  if (messageId.trim()) form.append('message_id', messageId.trim());
-  // Override the shared JSON default; Axios/browser supplies the multipart boundary.
-  const response = await api.post('/machine-results/ingest', form, {
-    headers: { 'Content-Type': undefined },
-  });
-  return response.data;
-}
+export const getMachineResultFailureCounts = async () => {
+  const res = await api.get('/machine-results/failures/counts');
+  return res.data;
+};
+
+export const resolveMachineResultFailure = async (failureId, note) => {
+  const res = await api.post(`/machine-results/failures/${failureId}/resolve`, { note: note || null });
+  return res.data;
+};
+
+// Fired after a failure is resolved so the navbar count refreshes right away.
+export const MACHINE_RESULTS_CHANGED_EVENT = 'clms:machine-results-changed';
+
+export const announceMachineResultsChanged = () => {
+  window.dispatchEvent(new Event(MACHINE_RESULTS_CHANGED_EVENT));
+};

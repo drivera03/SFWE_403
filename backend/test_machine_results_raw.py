@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.machine_result import MachineResultRaw
+from app.models.machine_result_raw import MachineResultRaw
 from app.migrations import upgrade_database
 
 

@@ -13,8 +13,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.machine_result import MachineResultRaw
-from app.routers.machine_results import router
+from app.models.machine_result_raw import MachineResultRaw
+from app.routers.machine_results_staging import router
 
 
 class UnmatchedMachineResultsTests(unittest.TestCase):

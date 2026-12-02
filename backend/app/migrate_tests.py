@@ -3,9 +3,11 @@
 Run from backend/: python -m app.migrate_tests
 """
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from app.database import Base, engine
+from app.models.machine_result import MachineResultFailure
+from app.models.notification import Notification
 from app.models.tests import Instrument, Physician, Test
 
 
@@ -23,11 +25,24 @@ def migrate_tests(bind):
         # checkfirst makes this safe for databases already initialized at startup.
         Base.metadata.create_all(
             connection,
-            tables=[Physician.__table__, Instrument.__table__, Test.__table__],
+            tables=[
+                Physician.__table__,
+                Instrument.__table__,
+                Test.__table__,
+                Notification.__table__,
+                MachineResultFailure.__table__,
+            ],
             checkfirst=True,
         )
 
         inspector = inspect(connection)
+        test_columns = {column["name"] for column in inspector.get_columns("tests")}
+        if "is_critical" not in test_columns:
+            connection.execute(
+                text("ALTER TABLE tests ADD COLUMN is_critical BOOLEAN NOT NULL DEFAULT FALSE")
+            )
+            inspector = inspect(connection)
+
         patient_column = next(
             column for column in inspector.get_columns("tests")
             if column["name"] == "patient_id"

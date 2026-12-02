@@ -14,8 +14,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models.machine_result import MachineResultRaw
-from app.routers import machine_results
+from app.models.machine_result_raw import MachineResultRaw
+from app.routers import machine_results_staging as machine_results
 
 
 class MachineResultsIngestTests(unittest.TestCase):

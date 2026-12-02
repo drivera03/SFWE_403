@@ -1,17 +1,46 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * The navbar Alerts popup: critical results (passed in as `criticalSection`)
+ * above low-stock and expiring inventory.
+ */
 export default function InventoryNotificationModal({
   isOpen,
   onClose,
   lowStockItems = [],
   expiringItems = [],
+  criticalCount = 0,
+  criticalSection = null,
 }) {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
   const totalCount = lowStockItems.length + expiringItems.length;
-  if (totalCount === 0) return null;
+  if (totalCount === 0 && criticalCount === 0) return null;
+
+  const hasCritical = criticalCount > 0;
+  const theme = hasCritical
+    ? { bg: '#fef2f2', border: '#fca5a5', title: '#991b1b', sub: '#b91c1c' }
+    : { bg: '#fff7ed', border: '#fdba74', title: '#9a3412', sub: '#c2410c' };
+  const summary = [
+    hasCritical && `${plural(criticalCount, 'critical result')} to review`,
+    totalCount > 0 && `${plural(totalCount, 'inventory item')} critically low or expiring soon`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
 
   const handleGoToInventory = () => {
     onClose();
@@ -27,24 +56,27 @@ export default function InventoryNotificationModal({
   };
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" style={{ zIndex: 1100 }}>
-      <div className="modal-card" style={{ maxWidth: '580px', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title" style={{ zIndex: 1100 }}>
+      <div
+        className="modal-card"
+        style={{ maxWidth: hasCritical ? '640px' : '580px', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+      >
         <div
           className="modal-header"
           style={{
-            background: '#fff7ed',
-            borderBottom: '2px solid #fdba74',
+            background: theme.bg,
+            borderBottom: `2px solid ${theme.border}`,
             padding: '16px 20px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '1.5rem', lineHeight: 1 }}>⚠️</span>
+            <span style={{ fontSize: '1.5rem', lineHeight: 1 }} aria-hidden="true">⚠️</span>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.15rem', color: '#9a3412', fontWeight: 700 }}>
-                Inventory Alert: Action Needed
+              <h2 id="alerts-modal-title" style={{ margin: 0, fontSize: '1.15rem', color: theme.title, fontWeight: 700 }}>
+                {hasCritical && totalCount === 0 ? 'Critical Result Alert' : hasCritical ? 'Alerts: Action Needed' : 'Inventory Alert: Action Needed'}
               </h2>
-              <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#c2410c' }}>
-                You have {totalCount} item{totalCount === 1 ? '' : 's'} that are critically low or expiring soon.
+              <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: theme.sub }}>
+                You have {summary}.
               </p>
             </div>
           </div>
@@ -53,13 +85,15 @@ export default function InventoryNotificationModal({
             className="modal-close-btn"
             onClick={onClose}
             aria-label="Close dialog"
-            style={{ color: '#9a3412' }}
+            style={{ color: theme.title }}
           >
             &times;
           </button>
         </div>
 
         <div className="modal-body" style={{ overflowY: 'auto', padding: '18px 20px', flex: 1 }}>
+          {criticalSection}
+
           {/* Low Stock Items Section */}
           {lowStockItems.length > 0 && (
             <div style={{ marginBottom: '18px' }}>
@@ -170,8 +204,10 @@ export default function InventoryNotificationModal({
             onClick={onClose}
             style={{ fontSize: '0.85rem', padding: '8px 14px' }}
           >
-            Dismiss
+            {/* Critical results have their own Dismiss; this only closes the popup. */}
+            {hasCritical ? 'Close' : 'Dismiss'}
           </button>
+          {totalCount > 0 && (
           <button
             type="button"
             className="btn-register"
@@ -187,6 +223,7 @@ export default function InventoryNotificationModal({
           >
             <span>📦</span> Go to Inventory &rarr;
           </button>
+          )}
         </div>
       </div>
     </div>

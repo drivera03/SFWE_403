@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../hooks/useAuth';
-import { canUploadMachineResults, ingestMachineResults } from '../services/machineResults';
+import { canUploadMachineResults, ingestMachineResults } from '../services/machineResultUploads';
 import { apiErrorMessage } from '../services/tests';
-import '../styles/machine-results.css';
+import '../styles/machine-result-uploads.css';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 

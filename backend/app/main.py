@@ -6,7 +6,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
 from app.models import user
-from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases, machine_results
+from app.routers import (
+    auth,
+    patients,
+    tests,
+    inventory,
+    maintenance,
+    activity_logs,
+    purchases,
+    notifications,
+    machine_results,
+    machine_results_staging,
+)
 
 def ensure_schema_columns():
     user_columns = [
@@ -33,6 +44,7 @@ def ensure_schema_columns():
         ("policy_number", "VARCHAR(100)"),
     ]
     test_columns = [
+        ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ("barcode", "VARCHAR(100)"),
         ("barcode_printed", "BOOLEAN DEFAULT FALSE"),
         ("barcode_printed_at", "TIMESTAMP WITH TIME ZONE"),
@@ -96,14 +108,13 @@ def ensure_schema_columns():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Fail startup if a migration fails; never serve requests on an outdated schema.
-    upgrade_database()
     # seed the database with demo users if it doesn't exist yet
-    # New staging tables are managed by Alembic; retain legacy startup setup.
-    Base.metadata.create_all(
-        bind=engine,
-        tables=[t for t in Base.metadata.sorted_tables if t.name != "machine_results_raw"],
-    )
+    upgrade_database()
+    # Legacy tables remain startup-managed; staging belongs to Alembic.
+    Base.metadata.create_all(bind=engine, tables=[
+        table for table in Base.metadata.sorted_tables
+        if table.name != "machine_results_raw"
+    ])
     ensure_schema_columns()
     seed_demo_users()
     yield
@@ -142,5 +153,7 @@ app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
 app.include_router(purchases.router)
-
+app.include_router(notifications.router)
 app.include_router(machine_results.router)
+
+app.include_router(machine_results_staging.router)

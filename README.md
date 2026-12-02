@@ -297,3 +297,9 @@ enter a message ID, and choose **Upload results**. Successful uploads show the
 staging ID, parsed record count, and result preview. Files remain pending matching;
 this screen does not merge results into clinical tests. Empty/oversized files are
 blocked locally; content validation and permissions remain enforced by the API.
+
+The upload/staging workflow and import-failure review workflow coexist:
+`/machine-results` uploads files and `/machine-results/unmatched` lists pending
+staging batches; `/unmatched-results` reviews individual unmatched/duplicate
+failures created by the existing HL7 import. The failure review API remains at
+`/machine-results/failures`. Staging does not create or resolve import failures.
