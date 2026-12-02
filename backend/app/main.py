@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
 from app.models import user
-from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, notifications
+from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases, notifications
 
 def ensure_schema_columns():
     user_columns = [
@@ -33,6 +33,16 @@ def ensure_schema_columns():
     ]
     test_columns = [
         ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("barcode", "VARCHAR(100)"),
+        ("barcode_printed", "BOOLEAN DEFAULT FALSE"),
+        ("barcode_printed_at", "TIMESTAMP WITH TIME ZONE"),
+        ("barcode_printed_by_id", "INTEGER"),
+    ]
+
+    purchase_columns = [
+        ("signature_confirmed", "BOOLEAN DEFAULT FALSE"),
+        ("signature_name", "VARCHAR(200)"),
+        ("signed_at", "TIMESTAMP WITH TIME ZONE"),
     ]
 
     with engine.connect() as conn:
@@ -68,6 +78,18 @@ def ensure_schema_columns():
                 try:
                     conn.rollback()
                     conn.execute(text(f"ALTER TABLE tests ADD COLUMN {col_name} {col_type};"))
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+
+        for col_name, col_type in purchase_columns:
+            try:
+                conn.execute(text(f"ALTER TABLE purchases ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                    conn.execute(text(f"ALTER TABLE purchases ADD COLUMN {col_name} {col_type};"))
                     conn.commit()
                 except Exception:
                     conn.rollback()
@@ -113,4 +135,5 @@ app.include_router(tests.router)
 app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
+app.include_router(purchases.router)
 app.include_router(notifications.router)

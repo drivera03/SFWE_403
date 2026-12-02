@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { getPatient } from '../services/api';
 import { getPatientTests, createTest, getPhysicians, makeAccessionId, apiErrorMessage } from '../services/tests';
 import { CriticalBadge, CriticalResultModal, ShowCriticalButton } from '../components/CriticalResult';
+import BarcodePrintButton from '../components/BarcodePrintButton';
 
 const STATUS_FILTER_OPTIONS = [
   { value: 'all', label: 'All Statuses' },
@@ -375,8 +376,26 @@ export default function PatientTests() {
                       : '—'}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <div className="test-row-actions">
+                    <div className="test-row-actions" style={{ alignItems: 'center' }}>
                       <ShowCriticalButton test={test} onClick={setCriticalTest} />
+                      <BarcodePrintButton
+                        testId={test.id}
+                        barcodePrinted={test.barcode_printed}
+                        barcode={test.barcode}
+                        sampleId={test.sample_id}
+                        testName={test.test_name}
+                        patientName={patientDisplayName}
+                        size="small"
+                        onPrinted={(data) => {
+                          setTests((prev) =>
+                            prev.map((t) =>
+                              t.id === test.id
+                                ? { ...t, barcode: data.barcode, barcode_printed: true, barcode_printed_at: data.barcode_printed_at }
+                                : t
+                            )
+                          );
+                        }}
+                      />
                       <Link
                         to={`/patients/${patientId}/tests/${test.id}`}
                         className="btn btn-secondary btn-sm"
