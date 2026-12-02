@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
 from app.models import user
-from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases
+from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases, reports, integrations
 
 def ensure_schema_columns():
     user_columns = [
@@ -135,3 +135,5 @@ app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
 app.include_router(purchases.router)
+app.include_router(reports.router)
+app.include_router(integrations.router)
