@@ -54,6 +54,9 @@ RESULT_ENTERED = "result_entered"                 # first result recorded on a t
 RESULT_UPDATED = "result_updated"                 # an existing result value was changed
 RESULT_STATUS_CHANGED = "result_status_changed"   # pending -> completed -> validated
 
+CRITICAL_RESULT_FLAGGED = "critical_result_flagged"   # result became critical
+CRITICAL_RESULT_CLEARED = "critical_result_cleared"   # corrected result is no longer critical
+
 RESULT_FIELDS = ("result_numeric", "result_text")
 
 
@@ -170,6 +173,7 @@ def snapshot_result(test: Test) -> dict[str, Any]:
         "result_numeric": _plain(test.result_numeric),
         "result_text": test.result_text,
         "status": _plain(test.status),
+        "is_critical": bool(test.is_critical),
     }
 
 
@@ -235,3 +239,37 @@ def log_result_changes(
         ))
 
     return entries
+
+
+def log_critical_change(
+    db: Session,
+    user_id: int | None,
+    test: Test,
+    before: Mapping[str, Any],
+    reason: str | None = None,
+) -> ActivityLog | None:
+    """Log a critical_result_flagged / critical_result_cleared entry if the flag changed."""
+    was_critical = bool(before.get("is_critical"))
+    is_critical = bool(test.is_critical)
+    if was_critical == is_critical:
+        return None
+
+    details: dict[str, Any] = {
+        "test_name": test.test_name,
+        "patient_id": test.patient_id,
+        "sample_id": test.sample_id,
+        "result_numeric": _plain(test.result_numeric),
+        "result_text": test.result_text,
+        "units": test.units,
+    }
+    if reason is not None:
+        details["reason"] = reason
+    return log_activity(
+        db=db,
+        action=CRITICAL_RESULT_FLAGGED if is_critical else CRITICAL_RESULT_CLEARED,
+        user_id=_require_user(user_id),
+        resource_type="test",
+        resource_id=str(test.id),
+        details=details,
+        commit=False,
+    )

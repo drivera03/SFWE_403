@@ -9,7 +9,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.inventory import deduct_test_supplies
 
-from app.activity_hooks import RESULT_FIELDS, log_result_changes, snapshot_result
+from app.activity_hooks import RESULT_FIELDS, log_critical_change, log_result_changes, snapshot_result
+from app.critical_results import evaluate_critical
 from app.activity_logger import log_activity
 from app.database import get_db
 from app.dependencies import LAB_STAFF_ROLES, require_role
@@ -178,10 +179,15 @@ def update_test(
         test.results_received_datetime = datetime.now(timezone.utc)
         test.performed_by_id = current_user.id
 
+    # Recalculate on every update so a corrected result clears the flag.
+    critical = evaluate_critical(test)
+    test.is_critical = critical.is_critical
+
     # Result and status changes get their own entries (result_entered, result_updated,
     # result_status_changed); other edits such as notes are logged as test_updated.
     # Everything is logged in the same transaction as the change.
     log_result_changes(db, current_user.id, test, before)
+    log_critical_change(db, current_user.id, test, before, critical.reason)
     other_fields = [field for field in changes if field not in (*RESULT_FIELDS, "status")]
     if other_fields:
         log_activity(
