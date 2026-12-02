@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
+import { canUploadMachineResults } from '../services/machineResultUploads';
 import InventoryNotificationModal from './InventoryNotificationModal';
 import { canCheckout } from '../utils/pricing';
 import { CriticalAlertsSection } from './CriticalNotifications';
@@ -342,6 +343,14 @@ export default function Navbar() {
                       title="Point of Sale Checkout"
                     >
                       Checkout
+                    </Link>
+                  )}
+
+                  {canUploadMachineResults(role) && (
+                    <Link to="/machine-results" className="nav-link"
+                      aria-current={location.pathname === '/machine-results' ? 'page' : undefined}
+                      style={{ padding: '5px 8px', fontSize: '0.84rem', ...(location.pathname === '/machine-results' ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' } : {}) }}>
+                      Machine Results
                     </Link>
                   )}
 
