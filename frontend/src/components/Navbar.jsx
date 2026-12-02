@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
 import InventoryNotificationModal from './InventoryNotificationModal';
+import { canCheckout } from '../utils/pricing';
 
 export default function Navbar() {
   const { currentUser, isAuthenticated, switchRole, logout } = useAuth() || {};
@@ -16,6 +17,7 @@ export default function Navbar() {
 
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
+  const isCashier = canCheckout(role);
   const hasInventoryAccess = [
     'lab_manager',
     'manager',
@@ -81,6 +83,7 @@ export default function Navbar() {
   const isInventoryActive = location.pathname.startsWith('/inventory');
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
   return (
     <>
@@ -210,6 +213,24 @@ export default function Navbar() {
                   >
                     Maintenance
                   </Link>
+
+                  {isCashier && (
+                    <Link
+                      to="/checkout"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isCheckoutActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      id="nav-checkout-link"
+                      title="Point of Sale Checkout"
+                    >
+                      Checkout
+                    </Link>
+                  )}
 
                   {isManager && (
                     <Link

@@ -40,9 +40,14 @@ export default function PurchaseReceipt() {
     <div style={{ width: '100%', maxWidth: '640px', margin: '24px auto', padding: '0 16px', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <h2 style={{ margin: 0, color: '#0f172a' }}>Receipt</h2>
-        <Link to={backLink} style={{ color: '#0284c7', fontWeight: 600, fontSize: '0.9rem' }}>
-          ← Back
-        </Link>
+        <div style={{ display: 'flex', gap: '16px' }}>
+          <Link to="/checkout" style={{ color: '#059669', fontWeight: 600, fontSize: '0.9rem' }}>
+            + New sale
+          </Link>
+          <Link to={backLink} style={{ color: '#0284c7', fontWeight: 600, fontSize: '0.9rem' }}>
+            ← Back
+          </Link>
+        </div>
       </div>
 
       {loading && <p>Loading receipt...</p>}
