@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { getPatient } from '../services/api';
 import { getTest, updateTest, deleteTest, apiErrorMessage } from '../services/tests';
 import { CriticalBadge, CriticalResultModal, ShowCriticalButton } from '../components/CriticalResult';
+import { announceNotificationsChanged } from '../services/notifications';
 
 export default function TestDetail() {
   const params = useParams();
@@ -91,6 +92,7 @@ export default function TestDetail() {
       if (resultText.trim() !== '') body.result_text = resultText.trim();
 
       const updated = await updateTest(testId, body);
+      if (updated.is_critical !== test.is_critical) announceNotificationsChanged();
       setTest(updated);
       setCurrentStatus(updated.status);
       setResultNumeric(updated.result_numeric ?? '');

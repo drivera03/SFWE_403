@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 from app.inventory import deduct_test_supplies
 
 from app.activity_hooks import RESULT_FIELDS, log_critical_change, log_result_changes, snapshot_result
+from app.critical_notifications import notify_critical_result, resolve_critical_result
 from app.critical_results import evaluate_critical
+from app.models.notification import Notification
 from app.activity_logger import log_activity
 from app.database import get_db
 from app.dependencies import LAB_STAFF_ROLES, require_role
@@ -188,6 +190,11 @@ def update_test(
     # Everything is logged in the same transaction as the change.
     log_result_changes(db, current_user.id, test, before)
     log_critical_change(db, current_user.id, test, before, critical.reason)
+    # Technicians are notified when a result becomes critical; a cleared flag closes those notifications.
+    if test.is_critical and not before.get("is_critical"):
+        notify_critical_result(db, test, critical.reason)
+    elif not test.is_critical and before.get("is_critical"):
+        resolve_critical_result(db, test)
     other_fields = [field for field in changes if field not in (*RESULT_FIELDS, "status")]
     if other_fields:
         log_activity(
@@ -217,6 +224,7 @@ def delete_test(
         raise not_found(f"Test with ID {test_id} not found")
 
     test_name, patient_id = test.test_name, test.patient_id
+    db.query(Notification).filter(Notification.test_id == test_id).delete(synchronize_session=False)
     db.delete(test)
     db.commit()
 

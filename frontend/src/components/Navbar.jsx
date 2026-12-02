@@ -4,6 +4,10 @@ import { useAuth } from '../context/AuthContext';
 import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
 import InventoryNotificationModal from './InventoryNotificationModal';
+import CriticalNotificationBell from './CriticalNotifications';
+
+// Roles that receive critical-result notifications (matches the backend).
+const CRITICAL_ALERT_ROLES = ['technician', 'lab_technician'];
 
 export default function Navbar() {
   const { currentUser, isAuthenticated, switchRole, logout } = useAuth() || {};
@@ -62,6 +66,14 @@ export default function Navbar() {
   ];
 
   const handleSignOut = () => {
+    // Show critical-result alerts again at the next sign-in.
+    try {
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith('clms_critical_seen_'))
+        .forEach((key) => sessionStorage.removeItem(key));
+    } catch {
+      // Storage unavailable; nothing to clear.
+    }
     logout?.();
     navigate('/login');
   };
@@ -215,6 +227,10 @@ export default function Navbar() {
 
           {/* Right: Actions, Alerts, Persona Switcher & User Profile */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+            {isAuthenticated && CRITICAL_ALERT_ROLES.includes(role) && (
+              <CriticalNotificationBell userKey={currentUser?.id || currentUser?.email} />
+            )}
+
             {isAuthenticated && hasInventoryAccess && (
               <button
                 type="button"
