@@ -14,6 +14,8 @@ http_bearer = HTTPBearer(auto_error=False)
 # Role names (see ConOps 6.1.3 User Types).
 LAB_MANAGER = "lab_manager"
 SPECIMEN_COLLECTOR = "specimen_collector"
+CASHIER = "cashier"
+BILLING = "billing"
 
 # "Laboratory personnel" / "laboratory staff" in the ConOps. External users
 # (patients and healthcare providers/physicians) are deliberately excluded.
@@ -24,9 +26,13 @@ LAB_STAFF_ROLES = (
     "technician",
     "lab_technician",
     "pathologist",
-    "cashier",
-    "billing",
+    CASHIER,
+    BILLING,
 )
+
+# Billing / point-of-sale (purchases, receipts). Mirrored on the frontend by
+# CHECKOUT_ROLES in frontend/src/utils/pricing.js.
+BILLING_ROLES = (CASHIER, BILLING, LAB_MANAGER, "manager")
 
 
 
