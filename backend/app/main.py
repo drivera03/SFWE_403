@@ -55,6 +55,7 @@ def ensure_schema_columns():
         ("signature_confirmed", "BOOLEAN DEFAULT FALSE"),
         ("signature_name", "VARCHAR(200)"),
         ("signed_at", "TIMESTAMP WITH TIME ZONE"),
+        ("signature_image", "TEXT"),
     ]
 
     with engine.connect() as conn:

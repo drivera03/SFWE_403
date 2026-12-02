@@ -17,6 +17,7 @@ import EquipmentMaintenance from './pages/EquipmentMaintenance';
 import Inventory from './pages/Inventory';
 import ActivityLogs from './pages/ActivityLogs';
 import PurchaseReceipt from './pages/PurchaseReceipt';
+import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
@@ -103,6 +104,15 @@ export default function App() {
                   <>
                     <Navbar />
                     <ActivityLogs />
+                  </>
+                }
+              />
+              <Route
+                path="/checkout"
+                element={
+                  <>
+                    <Navbar />
+                    <Checkout />
                   </>
                 }
               />

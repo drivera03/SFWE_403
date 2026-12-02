@@ -5,6 +5,7 @@ import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
 import { canUploadMachineResults } from '../services/machineResultUploads';
 import InventoryNotificationModal from './InventoryNotificationModal';
+import { canCheckout } from '../utils/pricing';
 import { CriticalAlertsSection } from './CriticalNotifications';
 import { useCriticalNotifications } from '../hooks/useCriticalNotifications';
 import { getMachineResultFailureCounts, MACHINE_RESULTS_CHANGED_EVENT } from '../services/machineResults';
@@ -27,6 +28,7 @@ export default function Navbar() {
 
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
+  const isCashier = canCheckout(role);
   const hasInventoryAccess = [
     'lab_manager',
     'manager',
@@ -157,6 +159,7 @@ export default function Navbar() {
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
   return (
     <>
@@ -324,6 +327,24 @@ export default function Navbar() {
                   >
                     Maintenance
                   </Link>
+
+                  {isCashier && (
+                    <Link
+                      to="/checkout"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isCheckoutActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      id="nav-checkout-link"
+                      title="Point of Sale Checkout"
+                    >
+                      Checkout
+                    </Link>
+                  )}
 
                   {canUploadMachineResults(role) && (
                     <Link to="/machine-results" className="nav-link"
