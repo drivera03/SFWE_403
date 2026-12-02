@@ -51,7 +51,8 @@ def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: Us
         f"Patient:        {patient_display}",
         f"Payment Method: {purchase.payment_method.upper()}",
         f"Status:         {purchase.status.upper()}",
-        f"Signed By:      {purchase.signature_name or 'NOT SIGNED'}",
+        f"Signed By:      {purchase.signature_name or 'NOT SIGNED'}"
+        + (" (signature on file)" if purchase.signature_image else ""),
         "--------------------------------------------------",
         f"{'Item Description':<36} {'Amount':>11}",
         "--------------------------------------------------",
@@ -90,6 +91,7 @@ def build_receipt_response(purchase: Purchase, patient: Patient | None, cashier:
         notes=purchase.notes,
         signature_confirmed=purchase.signature_confirmed,
         signature_name=purchase.signature_name,
+        signature_image=purchase.signature_image,
         signed_at=purchase.signed_at,
         created_at=purchase.created_at,
         formatted_receipt=format_receipt_text(purchase, patient, cashier),
@@ -165,6 +167,7 @@ def create_purchase(
         notes=body.notes,
         signature_confirmed=True,
         signature_name=body.signature_name,
+        signature_image=body.signature_image,
         signed_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc),
     )

@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPurchase, apiErrorMessage } from '../services/tests';
 import { formatMoney } from '../utils/pricing';
+import { DEFAULT_PAYMENT_TYPE } from '../utils/payment';
+import PaymentTypeSelector from './PaymentTypeSelector';
+import SignaturePad from './SignaturePad';
 
 const inputStyle = {
   padding: '6px 10px',
@@ -21,10 +24,13 @@ const labelStyle = {
 // Cart + payment + signature form shared by the /checkout page and PointOfSaleModal.
 // `items` is controlled by the parent so it can add tests to the cart.
 export default function CheckoutForm({ patient = null, items, setItems, onComplete, onCancel }) {
-  const [paymentMethod, setPaymentMethod] = useState('credit_card');
+  const [paymentMethod, setPaymentMethod] = useState(DEFAULT_PAYMENT_TYPE);
   const [notes, setNotes] = useState('');
   // SXFT5-208: customer signature confirmation
   const [signatureName, setSignatureName] = useState('');
+  // Drawn signature from the signature pad (PNG data URL), null until the customer signs
+  const [signatureImage, setSignatureImage] = useState(null);
+  const signaturePadRef = useRef(null);
   // The total the customer agreed to. If the cart changes, they must confirm again.
   const [confirmedTotal, setConfirmedTotal] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -33,7 +39,7 @@ export default function CheckoutForm({ patient = null, items, setItems, onComple
   const totalAmount = items.reduce((acc, it) => acc + (parseFloat(it.amount) || 0), 0);
   const totalKey = totalAmount.toFixed(2);
   const signatureConfirmed = confirmedTotal === totalKey;
-  const canSubmit = items.length > 0 && signatureConfirmed && signatureName.trim() !== '';
+  const canSubmit = items.length > 0 && signatureConfirmed && signatureName.trim() !== '' && !!signatureImage;
 
   const handleAddItem = () => {
     setItems((prev) => [...prev, { description: '', amount: '' }]);
@@ -54,7 +60,7 @@ export default function CheckoutForm({ patient = null, items, setItems, onComple
       return;
     }
     if (!canSubmit) {
-      setError('The customer must type their name and confirm before you charge.');
+      setError('The customer must sign, type their name, and confirm before you charge.');
       return;
     }
 
@@ -72,12 +78,15 @@ export default function CheckoutForm({ patient = null, items, setItems, onComple
         notes: notes.trim() || null,
         signature_confirmed: signatureConfirmed,
         signature_name: signatureName.trim(),
+        signature_image: signatureImage,
       };
 
       const receipt = await createPurchase(payload);
       setSignatureName('');
+      signaturePadRef.current?.clear();
       setConfirmedTotal(null);
       setNotes('');
+      setPaymentMethod(DEFAULT_PAYMENT_TYPE);
       if (onComplete) onComplete(receipt);
     } catch (err) {
       if (err?.response?.status === 403) {
@@ -162,16 +171,7 @@ export default function CheckoutForm({ patient = null, items, setItems, onComple
       </div>
 
       <div style={{ marginBottom: '14px' }}>
-        <label style={labelStyle}>Payment Method:</label>
-        <select
-          value={paymentMethod}
-          onChange={(e) => setPaymentMethod(e.target.value)}
-          style={{ ...inputStyle, width: '100%', padding: '7px 10px' }}
-        >
-          <option value="credit_card">Credit Card</option>
-          <option value="debit_card">Debit Card</option>
-          <option value="cash">Cash</option>
-        </select>
+        <PaymentTypeSelector value={paymentMethod} onChange={setPaymentMethod} disabled={loading} />
       </div>
 
       <div style={{ marginBottom: '18px' }}>
@@ -186,8 +186,12 @@ export default function CheckoutForm({ patient = null, items, setItems, onComple
       </div>
 
       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', marginBottom: '18px' }}>
+        <label style={labelStyle}>Customer Signature:</label>
+        <div style={{ marginBottom: '10px' }}>
+          <SignaturePad ref={signaturePadRef} onChange={setSignatureImage} disabled={loading} />
+        </div>
         <label htmlFor="pos-signature-name" style={labelStyle}>
-          Customer Signature (type full name):
+          Printed Name:
         </label>
         <input
           id="pos-signature-name"

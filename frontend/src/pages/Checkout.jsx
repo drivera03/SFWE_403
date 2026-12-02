@@ -5,6 +5,7 @@ import CheckoutForm from '../components/CheckoutForm';
 import { getPatients } from '../services/patients';
 import { getPatientTests, listPurchases, apiErrorMessage } from '../services/tests';
 import { canCheckout, formatMoney, priceForTest } from '../utils/pricing';
+import { paymentLabel } from '../utils/payment';
 import '../styles/patients.css';
 
 const panelStyle = {
@@ -299,7 +300,7 @@ export default function Checkout() {
                     <strong style={{ fontSize: '0.85rem', color: '#0f172a' }}>{formatMoney(r.total)}</strong>
                   </div>
                   <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                    {r.patient_name || 'Walk-In'} · {r.payment_method.replace('_', ' ')} ·{' '}
+                    {r.patient_name || 'Walk-In'} · {paymentLabel(r.payment_method)} ·{' '}
                     {new Date(r.created_at).toLocaleString()}
                   </div>
                 </li>
