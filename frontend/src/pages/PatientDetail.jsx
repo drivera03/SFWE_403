@@ -4,12 +4,13 @@ import { getPatient, deletePatient } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import PointOfSaleModal from '../components/PointOfSaleModal';
+import { canCheckout } from '../utils/pricing';
 
 export default function PatientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { canDeletePatient, currentUser } = useAuth() || {};
-  const isCashierOrManager = ['cashier', 'billing', 'lab_manager', 'manager'].includes(currentUser?.role?.toLowerCase());
+  const isCashierOrManager = canCheckout(currentUser?.role);
 
   const [patient, setPatient] = useState(null);
   const [loading, setLoading] = useState(true);

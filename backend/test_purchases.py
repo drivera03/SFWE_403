@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.dependencies import get_current_user
+from app.dependencies import BILLING_ROLES, get_current_user
 from app.main import app
 from app import models  # noqa: F401
 from app.models.activity_log import ActivityLog
@@ -338,6 +338,38 @@ class TestPurchaseAndReceiptQA(unittest.TestCase):
     def test_receipt_for_missing_purchase_returns_404(self):
         res = self.client.get("/purchases/9999/receipt")
         self.assertEqual(res.status_code, 404)
+
+    # ---- RBAC matrix: billing endpoints (cashier access) ----
+    def _as_role(self, role):
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id=20, email=f"{role}@clms.local", username=role, role=role
+        )
+
+    def _billing_requests(self, purchase_id):
+        return [
+            ("POST /purchases", lambda: self.client.post("/purchases", json=self._payload())),
+            ("GET /purchases", lambda: self.client.get("/purchases")),
+            ("GET /purchases/{id}", lambda: self.client.get(f"/purchases/{purchase_id}")),
+            ("GET /purchases/{id}/receipt", lambda: self.client.get(f"/purchases/{purchase_id}/receipt")),
+        ]
+
+    def test_rbac_matrix_includes_cashier_for_billing(self):
+        self.assertIn("cashier", BILLING_ROLES)
+
+    def test_billing_roles_can_access_every_billing_endpoint(self):
+        purchase_id = self.client.post("/purchases", json=self._payload()).json()["id"]
+        for role in BILLING_ROLES:
+            self._as_role(role)
+            for name, call in self._billing_requests(purchase_id):
+                res = call()
+                self.assertIn(res.status_code, (200, 201), f"{role} should access {name}")
+
+    def test_non_billing_roles_blocked_from_every_billing_endpoint(self):
+        purchase_id = self.client.post("/purchases", json=self._payload()).json()["id"]
+        for role in ("technician", "lab_technician", "pathologist", "specimen_collector"):
+            self._as_role(role)
+            for name, call in self._billing_requests(purchase_id):
+                self.assertEqual(call().status_code, 403, f"{role} should be blocked from {name}")
 
     def test_receipt_blocked_for_unauthorized_role(self):
         created = self.client.post("/purchases", json=self._payload()).json()

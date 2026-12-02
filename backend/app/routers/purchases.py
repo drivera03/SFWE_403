@@ -13,18 +13,17 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.activity_hooks import log_purchase
 from app.database import get_db
-from app.dependencies import require_role
+from app.dependencies import BILLING_ROLES, require_role
 from app.models.patient import Patient
 from app.models.purchase import Purchase
 from app.models.user import User
 from app.schemas.purchase import PurchaseCreate, ReceiptResponse
 
-CASHIER_ROLES = ("cashier", "billing", "lab_manager", "manager")
 
 router = APIRouter(
     prefix="/purchases",
     tags=["purchases"],
-    dependencies=[Depends(require_role(*CASHIER_ROLES))],
+    dependencies=[Depends(require_role(*BILLING_ROLES))],
 )
 
 
@@ -117,7 +116,7 @@ def get_purchase_or_404(db: Session, purchase_id: int) -> Purchase:
 def create_purchase(
     body: PurchaseCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*CASHIER_ROLES)),
+    current_user: User = Depends(require_role(*BILLING_ROLES)),
 ):
     """Complete a point-of-sale purchase and return its receipt (SXFT5-206).
 
@@ -199,7 +198,7 @@ def create_purchase(
 def get_purchase_receipt(
     purchase_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*CASHIER_ROLES)),
+    current_user: User = Depends(require_role(*BILLING_ROLES)),
 ):
     """Get the receipt for a purchase (SXFT5-209)."""
     purchase = get_purchase_or_404(db, purchase_id)
@@ -210,7 +209,7 @@ def get_purchase_receipt(
 def get_purchase(
     purchase_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*CASHIER_ROLES)),
+    current_user: User = Depends(require_role(*BILLING_ROLES)),
 ):
     """Get a purchase by ID. Returns the same data as /receipt."""
     purchase = get_purchase_or_404(db, purchase_id)
@@ -221,7 +220,7 @@ def get_purchase(
 def list_purchases(
     patient_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*CASHIER_ROLES)),
+    current_user: User = Depends(require_role(*BILLING_ROLES)),
 ):
     """List recent purchases/receipts, optionally filtered by patient."""
     query = (

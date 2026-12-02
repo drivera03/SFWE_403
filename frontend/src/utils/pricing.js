@@ -33,6 +33,7 @@ export const priceForTest = (name) => {
 
 export const formatMoney = (value) => `$${(Number(value) || 0).toFixed(2)}`;
 
+// Mirrors BILLING_ROLES in backend/app/dependencies.py (RBAC matrix).
 export const CHECKOUT_ROLES = ['cashier', 'billing', 'lab_manager', 'manager'];
 
 export const canCheckout = (role) => CHECKOUT_ROLES.includes((role || '').toLowerCase());
