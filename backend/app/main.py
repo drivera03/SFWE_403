@@ -1,11 +1,12 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 from app.database import engine, Base
+from app.migrations import upgrade_database
 from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
 from app.models import user
-from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases
+from app.routers import auth, patients, tests, inventory, maintenance, activity_logs, purchases, machine_results
 
 def ensure_schema_columns():
     user_columns = [
@@ -95,8 +96,14 @@ def ensure_schema_columns():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Fail startup if a migration fails; never serve requests on an outdated schema.
+    upgrade_database()
     # seed the database with demo users if it doesn't exist yet
-    Base.metadata.create_all(bind=engine)
+    # New staging tables are managed by Alembic; retain legacy startup setup.
+    Base.metadata.create_all(
+        bind=engine,
+        tables=[t for t in Base.metadata.sorted_tables if t.name != "machine_results_raw"],
+    )
     ensure_schema_columns()
     seed_demo_users()
     yield
@@ -135,3 +142,5 @@ app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
 app.include_router(purchases.router)
+
+app.include_router(machine_results.router)

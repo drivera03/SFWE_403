@@ -17,6 +17,7 @@ import EquipmentMaintenance from './pages/EquipmentMaintenance';
 import Inventory from './pages/Inventory';
 import ActivityLogs from './pages/ActivityLogs';
 import PurchaseReceipt from './pages/PurchaseReceipt';
+import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
 import './index.css';
 
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="/equipment/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/equipment-maintenance" element={<EquipmentMaintenance />} />
               <Route path="/maintenance" element={<EquipmentMaintenance />} />
+              <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route
                 path="/activity-logs"
