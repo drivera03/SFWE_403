@@ -1,0 +1,6 @@
+# Synthetic analyzer output; no real patient data.
+BARCODE|SAMPLE-001|Glucose|95.5|mg/dL|completed|Synthetic normal result
+BARCODE|SAMPLE-002|Culture|Negative||completed|No growth
+BARCODE|SAMPLE-003|0|IU/L
+BARCODE|SAMPLE-004|Potassium|4.2
+BARCODE|SAMPLE-005|Positive

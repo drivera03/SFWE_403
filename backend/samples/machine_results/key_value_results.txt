@@ -1,0 +1,9 @@
+# Synthetic results, one barcode/result pair per record.
+BARCODE: SAMPLE-201
+RESULT: 98.6 mg/dL
+
+SAMPLE: SAMPLE-202
+VALUE: 0 IU/L
+
+sample_id: SAMPLE-203
+result: 7.2 pH
