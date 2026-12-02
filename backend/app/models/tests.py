@@ -123,3 +123,24 @@ class Test(Base):
     instrument: Mapped[Instrument | None] = relationship()
     collected_by: Mapped["User"] = relationship(foreign_keys=[collected_by_id])
     performed_by: Mapped["User | None"] = relationship(foreign_keys=[performed_by_id])
+
+    # Read-only details for displaying critical results; imported lazily because
+    # app.critical_results imports this module.
+    @property
+    def critical_reason(self) -> str | None:
+        if not self.is_critical:
+            return None
+        from app.critical_results import evaluate_critical
+        return evaluate_critical(self).reason
+
+    @property
+    def critical_low(self) -> float | None:
+        from app.critical_results import critical_limits_for
+        limits = critical_limits_for(self.test_name)
+        return limits.low if limits else None
+
+    @property
+    def critical_high(self) -> float | None:
+        from app.critical_results import critical_limits_for
+        limits = critical_limits_for(self.test_name)
+        return limits.high if limits else None

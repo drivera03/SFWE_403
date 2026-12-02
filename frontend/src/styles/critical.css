@@ -1,0 +1,435 @@
+/* Critical-result indicators: badge, button, flagged table rows and detail modal. */
+
+:root {
+  --critical: #b91c1c;
+  --critical-strong: #991b1b;
+  --critical-bg: #fef2f2;
+  --critical-border: #fca5a5;
+  --abnormal: #f59e0b;
+  --normal: #22c55e;
+}
+
+/* Badge */
+.critical-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--critical);
+  color: #fff;
+  border-radius: 999px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.15);
+}
+
+.critical-badge-sm {
+  font-size: 0.66rem;
+  padding: 0.15rem 0.5rem;
+}
+
+.critical-badge-md {
+  font-size: 0.72rem;
+  padding: 0.25rem 0.65rem;
+}
+
+.critical-badge-icon {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+/* Button */
+.btn-critical {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  background: var(--critical);
+  color: #fff;
+  border: 1px solid var(--critical-strong);
+}
+
+.btn-critical:hover {
+  background: var(--critical-strong);
+  color: #fff;
+}
+
+.btn-critical:focus-visible {
+  outline: 3px solid var(--critical-border);
+  outline-offset: 2px;
+}
+
+.btn-critical-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Flagged rows in the tests table */
+.tests-table tr.test-row-critical td {
+  background: var(--critical-bg);
+}
+
+.tests-table tr.test-row-critical td:first-child {
+  box-shadow: inset 4px 0 0 var(--critical);
+}
+
+.tests-table tr.test-row-critical:hover td {
+  background: #fee2e2;
+}
+
+.test-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.test-row-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.badge-critical-count {
+  background: var(--critical);
+  color: #fff;
+  border: 1px solid var(--critical-strong);
+}
+
+/* Detail page banner and result highlight */
+.critical-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: var(--critical-bg);
+  border: 1px solid var(--critical-border);
+  border-left: 5px solid var(--critical);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  color: var(--critical-strong);
+}
+
+.critical-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+}
+
+.critical-banner-text strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.critical-banner-icon {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.result-critical-value {
+  color: var(--critical);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Modal */
+.critical-modal {
+  max-width: 600px;
+  text-align: left;
+  border-top: 6px solid var(--critical);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.critical-modal-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.critical-modal-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--critical-bg);
+  border: 1px solid var(--critical-border);
+  color: var(--critical);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.critical-modal-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--critical);
+  margin: 0 0 0.15rem;
+}
+
+.critical-modal-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.critical-modal-sub {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin: 0.2rem 0 0;
+}
+
+.critical-result-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.critical-result-value {
+  background: var(--bg-card-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.critical-result-value:first-child {
+  background: var(--critical-bg);
+  border-color: var(--critical-border);
+}
+
+.critical-result-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.critical-result-number {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--critical);
+  font-variant-numeric: tabular-nums;
+}
+
+.critical-result-reference {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-main);
+  padding-top: 0.35rem;
+}
+
+.critical-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: var(--critical-bg);
+  border: 1px solid var(--critical-border);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--critical-strong);
+  margin: 0 0 1.25rem;
+}
+
+.critical-reason-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
+/* Range gauge */
+.critical-gauge {
+  margin: 2.25rem 0.5rem 1.25rem;
+}
+
+.critical-gauge-bar {
+  position: relative;
+}
+
+.critical-gauge-track {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--abnormal);
+  overflow: hidden;
+}
+
+.critical-gauge-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.zone-critical {
+  background: var(--critical);
+}
+
+.zone-normal {
+  background: var(--normal);
+}
+
+.zone-abnormal {
+  background: var(--abnormal);
+}
+
+.critical-gauge-marker {
+  position: absolute;
+  top: -6px;
+  width: 4px;
+  height: 26px;
+  margin-left: -2px;
+  background: var(--text-main);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.critical-gauge-marker-label {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text-main);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.critical-gauge-ticks {
+  position: relative;
+  height: 4.4rem;
+  margin-top: 0.4rem;
+}
+
+.critical-gauge-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.critical-gauge-tick::before {
+  content: '';
+  width: 1px;
+  height: 6px;
+  background: var(--border-hover);
+  margin-bottom: 2px;
+}
+
+.critical-gauge-tick-value {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* Critical limits sit on a second row so they never collide with the normal limits. */
+.tick-critical::before {
+  height: 2rem;
+  background: var(--critical-border);
+}
+
+.tick-critical .critical-gauge-tick-value,
+.tick-critical .critical-gauge-tick-label {
+  color: var(--critical);
+}
+
+.critical-gauge-tick-label {
+  color: var(--text-dim);
+}
+
+.critical-gauge-legend {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-top: 0.25rem;
+}
+
+.critical-gauge-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* Facts */
+.critical-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0 0 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.critical-facts dt {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.critical-facts dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.critical-fact-capitalize {
+  text-transform: capitalize;
+}
+
+.critical-modal-actions .btn {
+  flex: 0 1 auto;
+}
+
+@media (max-width: 520px) {
+  .critical-modal {
+    padding: 1.25rem;
+  }
+
+  .critical-gauge-tick-label {
+    display: none;
+  }
+
+  .critical-gauge-ticks {
+    height: 3.2rem;
+  }
+
+  .tick-critical::before {
+    height: 1.5rem;
+  }
+}

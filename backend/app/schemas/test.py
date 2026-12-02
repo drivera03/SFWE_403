@@ -67,6 +67,9 @@ class TestResponse(BaseModel):
     status: ResultStatus
     results_received_datetime: datetime | None = None
     is_critical: bool = False
+    critical_reason: str | None = None
+    critical_low: float | None = None
+    critical_high: float | None = None
     insurance_provider: str | None = None
     insurance_policy_number: str | None = None
     notes: str | None = None

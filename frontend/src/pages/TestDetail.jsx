@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { getPatient } from '../services/api';
 import { getTest, updateTest, deleteTest, apiErrorMessage } from '../services/tests';
+import { CriticalBadge, CriticalResultModal, ShowCriticalButton } from '../components/CriticalResult';
 
 export default function TestDetail() {
   const params = useParams();
@@ -28,6 +29,10 @@ export default function TestDetail() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  // Critical result detail modal
+  const [showCriticalModal, setShowCriticalModal] = useState(false);
+  const closeCriticalModal = useCallback(() => setShowCriticalModal(false), []);
 
   useEffect(() => {
     let ignore = false;
@@ -90,7 +95,11 @@ export default function TestDetail() {
       setCurrentStatus(updated.status);
       setResultNumeric(updated.result_numeric ?? '');
       setResultText(updated.result_text ?? '');
-      setStatusSuccess(`Test updated. Status is now "${updated.status}".`);
+      setStatusSuccess(
+        `Test updated. Status is now "${updated.status}".` +
+          (updated.is_critical && !test.is_critical ? ' This result has been flagged as CRITICAL.' : '') +
+          (!updated.is_critical && test.is_critical ? ' The critical flag has been cleared.' : '')
+      );
       setTimeout(() => setStatusSuccess(''), 4000);
     } catch (err) {
       setUpdateError(apiErrorMessage(err, 'Failed to update test.'));
@@ -252,6 +261,7 @@ export default function TestDetail() {
               <span className={`status-pill ${getStatusClass(test.status)}`}>
                 {test.status}
               </span>
+              {test.is_critical && <CriticalBadge />}
             </div>
             <p className="patient-sub-meta">
               Patient: <Link to={`/patients/${patientId}`} style={{ color: 'var(--primary)', fontWeight: '600' }}>{patientDisplayName}</Link> • Ordered: {new Date(orderedAt).toLocaleString()}
@@ -282,6 +292,23 @@ export default function TestDetail() {
           </Link>
         </div>
       </div>
+
+      {test.is_critical && (
+        <div className="critical-banner" role="alert">
+          <div className="critical-banner-text">
+            <svg className="critical-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <div>
+              <strong>Critical result</strong>
+              {test.critical_reason || 'This result is outside its critical limits.'}
+            </div>
+          </div>
+          <ShowCriticalButton test={test} onClick={() => setShowCriticalModal(true)} size="md" />
+        </div>
+      )}
 
       {/* Main Details Grid */}
       <div className="details-grid-layout">
@@ -363,7 +390,13 @@ export default function TestDetail() {
 
             <div className="info-item">
               <span className="info-label">Result</span>
-              <span className="info-value">{resultDisplay}</span>
+              {test.is_critical ? (
+                <span className="info-value result-critical-value">
+                  {resultDisplay} <CriticalBadge size="sm" />
+                </span>
+              ) : (
+                <span className="info-value">{resultDisplay}</span>
+              )}
             </div>
 
             {test.notes && (
@@ -512,6 +545,10 @@ export default function TestDetail() {
           </button>
         </form>
       </section>
+
+      {showCriticalModal && test.is_critical && (
+        <CriticalResultModal test={test} patientName={patientDisplayName} onClose={closeCriticalModal} />
+      )}
 
       {/* Delete Test Modal */}
       {showDeleteModal && (
