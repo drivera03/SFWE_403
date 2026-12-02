@@ -16,6 +16,7 @@ import UnlockUser from './pages/UnlockUser';
 import EquipmentMaintenance from './pages/EquipmentMaintenance';
 import Inventory from './pages/Inventory';
 import ActivityLogs from './pages/ActivityLogs';
+import PurchaseReceipt from './pages/PurchaseReceipt';
 import NotFound from './pages/NotFound';
 import './index.css';
 
@@ -99,6 +100,15 @@ export default function App() {
                   <>
                     <Navbar />
                     <ActivityLogs />
+                  </>
+                }
+              />
+              <Route
+                path="/purchases/:id/receipt"
+                element={
+                  <>
+                    <Navbar />
+                    <PurchaseReceipt />
                   </>
                 }
               />
