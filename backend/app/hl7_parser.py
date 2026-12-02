@@ -11,7 +11,6 @@ Supports:
 3. Key-Value text records (BARCODE: ..., RESULT: ...)
 """
 from dataclasses import dataclass
-from decimal import Decimal
 import re
 
 
@@ -116,8 +115,17 @@ def parse_hl7_lite(content: str) -> list[HL7ResultRecord]:
                 )
             continue
 
+        # A new message must not inherit the preceding message's order.
+        if line.startswith("MSH|"):
+            current_obr_barcode = None
+            current_obr_test_name = None
+            continue
+
         # Format 2: HL7 segments (OBR / OBX)
         if line.startswith("OBR|"):
+            # Even incomplete orders replace the previous order context.
+            current_obr_barcode = None
+            current_obr_test_name = None
             parts = [p.strip() for p in line.split("|")]
             if len(parts) > 3 and parts[3]:
                 current_obr_barcode = parts[3].split("^")[0]

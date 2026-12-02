@@ -7,9 +7,9 @@ from app.models.maintenance import MaintenanceLog
 from app.models.purchase import Purchase
 from app.models.notification import Notification
 from app.models.machine_result import MachineResultFailure
+from app.models.machine_result_raw import MachineResultRaw
 
 __all__ = [
     "User", "Patient", "ActivityLog", "Test", "Physician", "Instrument", "InventoryItem", "MaintenanceLog",
-    "Purchase", "Notification", "MachineResultFailure",
+    "Purchase", "Notification", "MachineResultFailure", "MachineResultRaw",
 ]
-
