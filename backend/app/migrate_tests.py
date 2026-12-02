@@ -6,6 +6,7 @@ Run from backend/: python -m app.migrate_tests
 from sqlalchemy import inspect, text
 
 from app.database import Base, engine
+from app.models.machine_result import MachineResultFailure
 from app.models.notification import Notification
 from app.models.tests import Instrument, Physician, Test
 
@@ -24,7 +25,13 @@ def migrate_tests(bind):
         # checkfirst makes this safe for databases already initialized at startup.
         Base.metadata.create_all(
             connection,
-            tables=[Physician.__table__, Instrument.__table__, Test.__table__, Notification.__table__],
+            tables=[
+                Physician.__table__,
+                Instrument.__table__,
+                Test.__table__,
+                Notification.__table__,
+                MachineResultFailure.__table__,
+            ],
             checkfirst=True,
         )
 

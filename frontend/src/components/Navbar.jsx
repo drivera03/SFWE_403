@@ -6,8 +6,14 @@ import { getLowStock, getExpiring } from '../services/inventory';
 import InventoryNotificationModal from './InventoryNotificationModal';
 import CriticalNotificationBell from './CriticalNotifications';
 
+import { getMachineResultFailureCounts, MACHINE_RESULTS_CHANGED_EVENT } from '../services/machineResults';
+
 // Roles that receive critical-result notifications (matches the backend).
 const CRITICAL_ALERT_ROLES = ['technician', 'lab_technician'];
+
+// Roles that review analyzer results that could not be applied to a test.
+const MACHINE_RESULT_ROLES = ['technician', 'lab_technician', 'lab_manager', 'manager'];
+const MACHINE_RESULT_POLL_MS = 60000;
 
 export default function Navbar() {
   const { currentUser, isAuthenticated, switchRole, logout } = useAuth() || {};
@@ -57,6 +63,30 @@ export default function Navbar() {
     };
   }, [isAuthenticated, hasInventoryAccess, currentUser?.id, currentUser?.email, role]);
 
+  // Open unmatched/duplicate machine results, for the navbar badge
+  const showMachineResults = isAuthenticated && MACHINE_RESULT_ROLES.includes(role);
+  const [openMachineResults, setOpenMachineResults] = useState(0);
+
+  useEffect(() => {
+    if (!showMachineResults) return;
+    let ignore = false;
+    const load = () => {
+      getMachineResultFailureCounts()
+        .then((counts) => {
+          if (!ignore) setOpenMachineResults(counts?.open || 0);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, MACHINE_RESULT_POLL_MS);
+    window.addEventListener(MACHINE_RESULTS_CHANGED_EVENT, load);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+      window.removeEventListener(MACHINE_RESULTS_CHANGED_EVENT, load);
+    };
+  }, [showMachineResults]);
+
   const roles = [
     { id: 'lab_manager', label: 'Lab Manager' },
     { id: 'specimen_collector', label: 'Specimen Collector' },
@@ -92,6 +122,7 @@ export default function Navbar() {
 
   const isInventoryActive = location.pathname.startsWith('/inventory');
   const isMaintenanceActive = location.pathname.includes('maintenance');
+  const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
 
   return (
@@ -176,6 +207,44 @@ export default function Navbar() {
                   >
                     Test Intake
                   </Link>
+
+                  {showMachineResults && (
+                    <Link
+                      to="/unmatched-results"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isMachineResultsActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      id="nav-unmatched-results-link"
+                      aria-label={
+                        openMachineResults > 0
+                          ? `Unmatched Results, ${openMachineResults} open`
+                          : 'Unmatched Results'
+                      }
+                    >
+                      Unmatched Results
+                      {openMachineResults > 0 && (
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            marginLeft: '6px',
+                            background: '#b45309',
+                            color: '#ffffff',
+                            padding: '1px 6px',
+                            borderRadius: '10px',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {openMachineResults > 99 ? '99+' : openMachineResults}
+                        </span>
+                      )}
+                    </Link>
+                  )}
 
                   <Link
                     to="/inventory"
