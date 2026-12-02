@@ -12,6 +12,7 @@ from app.inventory import deduct_test_supplies
 from app.activity_hooks import RESULT_FIELDS, log_critical_change, log_result_changes, snapshot_result
 from app.critical_notifications import notify_critical_result, resolve_critical_result
 from app.critical_results import evaluate_critical
+from app.machine_results import record_import_failures
 from app.models.notification import Notification
 from app.activity_logger import log_activity
 from app.barcode import format_barcode_payload, generate_sample_barcode
@@ -371,4 +372,9 @@ def import_hl7_results(
         )
 
     summary = merge_hl7_results(db, records, current_user.id)
+
+    # Keep unmatched and duplicate records for the Unmatched Machine Results page.
+    failures = record_import_failures(db, summary["results"], records, current_user.id)
+    db.commit()
+    summary["import_batch_id"] = failures[0].import_batch_id if failures else None
     return summary

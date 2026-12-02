@@ -94,10 +94,12 @@
   flex-wrap: wrap;
 }
 
-.badge-critical-count {
+/* .badge.badge-critical-count outranks landing.css's `.badge` (light blue), which can load later. */
+.badge.badge-critical-count {
   background: var(--critical);
   color: #fff;
   border: 1px solid var(--critical-strong);
+  margin-bottom: 0;
 }
 
 /* Detail page banner and result highlight */

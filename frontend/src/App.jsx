@@ -17,6 +17,7 @@ import EquipmentMaintenance from './pages/EquipmentMaintenance';
 import Inventory from './pages/Inventory';
 import ActivityLogs from './pages/ActivityLogs';
 import PurchaseReceipt from './pages/PurchaseReceipt';
+import UnmatchedResults from './pages/UnmatchedResults';
 import NotFound from './pages/NotFound';
 import './index.css';
 
@@ -109,6 +110,15 @@ export default function App() {
                   <>
                     <Navbar />
                     <PurchaseReceipt />
+                  </>
+                }
+              />
+              <Route
+                path="/unmatched-results"
+                element={
+                  <>
+                    <Navbar />
+                    <UnmatchedResults />
                   </>
                 }
               />
