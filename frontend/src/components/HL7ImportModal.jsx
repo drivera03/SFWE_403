@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { importHL7Results, apiErrorMessage } from '../services/tests';
+import { announceMachineResultsChanged } from '../services/machineResults';
 
 export default function HL7ImportModal({ isOpen, onClose, onImportComplete }) {
   const [content, setContent] = useState('');
@@ -32,6 +34,7 @@ export default function HL7ImportModal({ isOpen, onClose, onImportComplete }) {
       setSummary(null);
       const res = await importHL7Results(content.trim());
       setSummary(res);
+      if (res.unmatched_count > 0 || res.duplicate_count > 0) announceMachineResultsChanged();
       if (onImportComplete) onImportComplete(res);
     } catch (err) {
       setError(apiErrorMessage(err, 'Failed to import and merge HL7 results.'));
@@ -113,6 +116,40 @@ export default function HL7ImportModal({ isOpen, onClose, onImportComplete }) {
                 <span><strong>Unmatched:</strong> {summary.unmatched_count}</span>
               </div>
             </div>
+
+            {(summary.unmatched_count > 0 || summary.duplicate_count > 0) && (
+              <div
+                role="status"
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#92400e',
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  marginBottom: '16px',
+                  fontSize: '0.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span>
+                  {summary.unmatched_count + summary.duplicate_count} result
+                  {summary.unmatched_count + summary.duplicate_count !== 1 ? 's were' : ' was'} not applied and{' '}
+                  {summary.unmatched_count + summary.duplicate_count !== 1 ? 'have' : 'has'} been saved for review.
+                </span>
+                <Link
+                  to="/unmatched-results"
+                  onClick={onClose}
+                  className="btn btn-secondary btn-sm"
+                  id="hl7-view-unmatched-link"
+                >
+                  Review Unmatched Results →
+                </Link>
+              </div>
+            )}
 
             <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px', marginBottom: '16px', fontSize: '0.8rem' }}>
               {summary.results.map((r, i) => (

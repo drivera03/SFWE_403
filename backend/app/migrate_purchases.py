@@ -14,6 +14,7 @@ SIGNATURE_COLUMNS = [
     ("signature_confirmed", "BOOLEAN DEFAULT FALSE"),
     ("signature_name", "VARCHAR(200)"),
     ("signed_at", "TIMESTAMP WITH TIME ZONE"),
+    ("signature_image", "TEXT"),
 ]
 
 

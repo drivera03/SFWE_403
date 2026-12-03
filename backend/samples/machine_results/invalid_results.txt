@@ -1,0 +1,5 @@
+# Deliberately invalid: no identifiable result records.
+not analyzer output
+BARCODE||Glucose|95|mg/dL
+OBX|1|NM|Glucose||95|mg/dL
+RESULT: 95 mg/dL

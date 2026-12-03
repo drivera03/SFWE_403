@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { getPatient } from '../services/api';
 import { getPatientTests, createTest, getPhysicians, makeAccessionId, apiErrorMessage } from '../services/tests';
+import { CriticalBadge, CriticalResultModal, ShowCriticalButton } from '../components/CriticalResult';
 import BarcodePrintButton from '../components/BarcodePrintButton';
 
 const STATUS_FILTER_OPTIONS = [
@@ -41,6 +42,10 @@ export default function PatientTests() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalError, setModalError] = useState('');
   const [successBanner, setSuccessBanner] = useState('');
+
+  // Test whose critical result is open in the detail modal
+  const [criticalTest, setCriticalTest] = useState(null);
+  const closeCriticalModal = useCallback(() => setCriticalTest(null), []);
 
   useEffect(() => {
     let ignore = false;
@@ -169,6 +174,7 @@ export default function PatientTests() {
   }
 
   const patientDisplayName = patient?.name || `${patient?.first_name || ''} ${patient?.last_name || ''}`.trim() || `Patient #${patientId}`;
+  const criticalCount = tests.filter((test) => test.is_critical).length;
 
   return (
     <div className="page-container">
@@ -206,6 +212,11 @@ export default function PatientTests() {
               <h1 className="patient-full-name">Lab Tests</h1>
               <span className="badge badge-id">Patient #{patientId}</span>
               <span className="badge badge-neutral">{tests.length} Total Test{tests.length !== 1 ? 's' : ''}</span>
+              {criticalCount > 0 && (
+                <span className="badge badge-critical-count">
+                  {criticalCount} Critical Result{criticalCount !== 1 ? 's' : ''}
+                </span>
+              )}
             </div>
             <p className="patient-sub-meta">
               Patient: <strong>{patientDisplayName}</strong> • Scoped test management & history
@@ -335,17 +346,20 @@ export default function PatientTests() {
             </thead>
             <tbody>
               {filteredTests.map((test) => (
-                <tr key={test.id}>
+                <tr key={test.id} className={test.is_critical ? 'test-row-critical' : undefined}>
                   <td>
                     <span className="badge badge-id">#{test.id}</span>
                   </td>
                   <td>
-                    <Link
-                      to={`/patients/${patientId}/tests/${test.id}`}
-                      className="patient-name-link font-semibold"
-                    >
-                      {test.test_name}
-                    </Link>
+                    <div className="test-name-cell">
+                      <Link
+                        to={`/patients/${patientId}/tests/${test.id}`}
+                        className="patient-name-link font-semibold"
+                      >
+                        {test.test_name}
+                      </Link>
+                      {test.is_critical && <CriticalBadge size="sm" />}
+                    </div>
                   </td>
                   <td>
                     <span className={`status-pill ${getStatusClass(test.status)}`}>
@@ -362,7 +376,8 @@ export default function PatientTests() {
                       : '—'}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' }}>
+                    <div className="test-row-actions" style={{ alignItems: 'center' }}>
+                      <ShowCriticalButton test={test} onClick={setCriticalTest} />
                       <BarcodePrintButton
                         testId={test.id}
                         barcodePrinted={test.barcode_printed}
@@ -395,6 +410,15 @@ export default function PatientTests() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {criticalTest && (
+        <CriticalResultModal
+          test={criticalTest}
+          patientName={patientDisplayName}
+          detailsHref={`/patients/${patientId}/tests/${criticalTest.id}`}
+          onClose={closeCriticalModal}
+        />
       )}
 
       {/* Order Test Modal */}
