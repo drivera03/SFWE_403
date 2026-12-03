@@ -1,9 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
+import { canUploadMachineResults } from '../services/machineResultUploads';
 import InventoryNotificationModal from './InventoryNotificationModal';
+import { canCheckout } from '../utils/pricing';
+import { CriticalAlertsSection } from './CriticalNotifications';
+import { useCriticalNotifications } from '../hooks/useCriticalNotifications';
+import { getMachineResultFailureCounts, MACHINE_RESULTS_CHANGED_EVENT } from '../services/machineResults';
+
+// Roles that receive critical-result notifications (matches the backend).
+const CRITICAL_ALERT_ROLES = ['technician', 'lab_technician'];
+
+// Roles that review analyzer results that could not be applied to a test.
+const MACHINE_RESULT_ROLES = ['technician', 'lab_technician', 'lab_manager', 'manager'];
+const MACHINE_RESULT_POLL_MS = 60000;
 
 export default function Navbar() {
   const { currentUser, isAuthenticated, switchRole, logout } = useAuth() || {};
@@ -16,6 +28,7 @@ export default function Navbar() {
 
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
+  const isCashier = canCheckout(role);
   const hasInventoryAccess = [
     'lab_manager',
     'manager',
@@ -53,6 +66,51 @@ export default function Navbar() {
     };
   }, [isAuthenticated, hasInventoryAccess, currentUser?.id, currentUser?.email, role]);
 
+  // Critical results share the Alerts button and popup with inventory alerts.
+  const receivesCriticalAlerts = isAuthenticated && CRITICAL_ALERT_ROLES.includes(role);
+  const openAlerts = useCallback(() => setIsAlertModalOpen(true), []);
+  const closeAlerts = useCallback(() => setIsAlertModalOpen(false), []);
+  const critical = useCriticalNotifications({
+    enabled: receivesCriticalAlerts,
+    userKey: currentUser?.id || currentUser?.email,
+    onNew: openAlerts,
+  });
+
+  const handleDismissCritical = async (notification) => {
+    const dismissed = await critical.dismiss(notification);
+    const remaining = critical.notifications.length - 1 + lowStockItems.length + expiringItems.length;
+    if (dismissed && remaining <= 0) closeAlerts();
+  };
+
+  const handleViewCritical = (notification) => {
+    closeAlerts();
+    navigate(`/patients/${notification.patient_id}/tests/${notification.test_id}`);
+  };
+
+  // Open unmatched/duplicate machine results, for the navbar badge
+  const showMachineResults = isAuthenticated && MACHINE_RESULT_ROLES.includes(role);
+  const [openMachineResults, setOpenMachineResults] = useState(0);
+
+  useEffect(() => {
+    if (!showMachineResults) return;
+    let ignore = false;
+    const load = () => {
+      getMachineResultFailureCounts()
+        .then((counts) => {
+          if (!ignore) setOpenMachineResults(counts?.open || 0);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, MACHINE_RESULT_POLL_MS);
+    window.addEventListener(MACHINE_RESULTS_CHANGED_EVENT, load);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+      window.removeEventListener(MACHINE_RESULTS_CHANGED_EVENT, load);
+    };
+  }, [showMachineResults]);
+
   const roles = [
     { id: 'lab_manager', label: 'Lab Manager' },
     { id: 'specimen_collector', label: 'Specimen Collector' },
@@ -62,11 +120,30 @@ export default function Navbar() {
   ];
 
   const handleSignOut = () => {
+    // Show critical-result alerts again at the next sign-in.
+    try {
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith('clms_critical_seen_'))
+        .forEach((key) => sessionStorage.removeItem(key));
+    } catch {
+      // Storage unavailable; nothing to clear.
+    }
     logout?.();
     navigate('/login');
   };
 
-  const totalAlerts = lowStockItems.length + expiringItems.length;
+  const inventoryAlerts = lowStockItems.length + expiringItems.length;
+  const criticalAlerts = critical.notifications.length;
+  const totalAlerts = inventoryAlerts + criticalAlerts;
+  const alertsTitle =
+    totalAlerts === 0
+      ? 'No alerts'
+      : [
+          criticalAlerts > 0 && `${criticalAlerts} critical result${criticalAlerts !== 1 ? 's' : ''}`,
+          inventoryAlerts > 0 && `${inventoryAlerts} inventory item${inventoryAlerts !== 1 ? 's' : ''}`,
+        ]
+          .filter(Boolean)
+          .join(', ') + (totalAlerts === 1 ? ' needs attention' : ' need attention');
 
   const isPatientsActive =
     location.pathname.startsWith('/patients') &&
@@ -80,7 +157,9 @@ export default function Navbar() {
 
   const isInventoryActive = location.pathname.startsWith('/inventory');
   const isMaintenanceActive = location.pathname.includes('maintenance');
+  const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
   return (
     <>
@@ -165,6 +244,44 @@ export default function Navbar() {
                     Test Intake
                   </Link>
 
+                  {showMachineResults && (
+                    <Link
+                      to="/unmatched-results"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isMachineResultsActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      id="nav-unmatched-results-link"
+                      aria-label={
+                        openMachineResults > 0
+                          ? `Unmatched Results, ${openMachineResults} open`
+                          : 'Unmatched Results'
+                      }
+                    >
+                      Unmatched Results
+                      {openMachineResults > 0 && (
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            marginLeft: '6px',
+                            background: '#b45309',
+                            color: '#ffffff',
+                            padding: '1px 6px',
+                            borderRadius: '10px',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {openMachineResults > 99 ? '99+' : openMachineResults}
+                        </span>
+                      )}
+                    </Link>
+                  )}
+
                   <Link
                     to="/inventory"
                     className="nav-link"
@@ -178,7 +295,7 @@ export default function Navbar() {
                     id="nav-inventory-link"
                   >
                     Inventory
-                    {totalAlerts > 0 && (
+                    {inventoryAlerts > 0 && (
                       <span
                         style={{
                           marginLeft: '5px',
@@ -190,7 +307,7 @@ export default function Navbar() {
                           fontWeight: 700,
                         }}
                       >
-                        {totalAlerts}
+                        {inventoryAlerts}
                       </span>
                     )}
                   </Link>
@@ -210,6 +327,32 @@ export default function Navbar() {
                   >
                     Maintenance
                   </Link>
+
+                  {isCashier && (
+                    <Link
+                      to="/checkout"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isCheckoutActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      id="nav-checkout-link"
+                      title="Point of Sale Checkout"
+                    >
+                      Checkout
+                    </Link>
+                  )}
+
+                  {canUploadMachineResults(role) && (
+                    <Link to="/machine-results" className="nav-link"
+                      aria-current={location.pathname === '/machine-results' ? 'page' : undefined}
+                      style={{ padding: '5px 8px', fontSize: '0.84rem', ...(location.pathname === '/machine-results' ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' } : {}) }}>
+                      Machine Results
+                    </Link>
+                  )}
 
                   {isManager && (
                     <Link
@@ -259,11 +402,16 @@ export default function Navbar() {
               marginLeft: 'auto',
             }}
           >
-            {isAuthenticated && hasInventoryAccess && (
+            {isAuthenticated && (hasInventoryAccess || receivesCriticalAlerts) && (
               <button
                 type="button"
-                onClick={() => setIsAlertModalOpen(true)}
-                title={totalAlerts > 0 ? `${totalAlerts} items require attention` : 'No inventory alerts'}
+                onClick={() => {
+                  critical.refresh();
+                  openAlerts();
+                }}
+                title={alertsTitle}
+                aria-label={totalAlerts > 0 ? `Alerts: ${alertsTitle}` : 'Alerts: none'}
+                id="nav-alerts-btn"
                 style={{
                   background: totalAlerts > 0 ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255, 255, 255, 0.1)',
                   border: totalAlerts > 0 ? '1px solid #ef4444' : '1px solid rgba(255, 255, 255, 0.25)',
@@ -280,10 +428,12 @@ export default function Navbar() {
                   flexShrink: 0,
                 }}
               >
-                <span style={{ fontSize: '0.9rem' }}>🔔</span>
+                <span style={{ fontSize: '0.9rem' }} aria-hidden="true">🔔</span>
                 <span className="alerts-btn-label">Alerts</span>
                 {totalAlerts > 0 && (
                   <span
+                    aria-hidden="true"
+                    id="nav-alerts-count"
                     style={{
                       background: '#ef4444',
                       color: '#ffffff',
@@ -429,9 +579,19 @@ export default function Navbar() {
       {/* Low Stock & Expiring Notification Popup */}
       <InventoryNotificationModal
         isOpen={isAlertModalOpen}
-        onClose={() => setIsAlertModalOpen(false)}
+        onClose={closeAlerts}
         lowStockItems={lowStockItems}
         expiringItems={expiringItems}
+        criticalCount={criticalAlerts}
+        criticalSection={
+          <CriticalAlertsSection
+            notifications={critical.notifications}
+            busyId={critical.busyId}
+            error={critical.error}
+            onDismiss={handleDismissCritical}
+            onView={handleViewCritical}
+          />
+        }
       />
     </>
   );

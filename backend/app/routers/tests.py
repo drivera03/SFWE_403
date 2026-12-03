@@ -9,7 +9,11 @@ from sqlalchemy.exc import IntegrityError
 
 from app.inventory import deduct_test_supplies
 
-from app.activity_hooks import RESULT_FIELDS, log_result_changes, snapshot_result
+from app.activity_hooks import RESULT_FIELDS, log_critical_change, log_result_changes, snapshot_result
+from app.critical_notifications import notify_critical_result, resolve_critical_result
+from app.critical_results import evaluate_critical
+from app.machine_results import record_import_failures
+from app.models.notification import Notification
 from app.activity_logger import log_activity
 from app.barcode import format_barcode_payload, generate_sample_barcode
 from app.hl7_matcher import merge_hl7_results
@@ -183,10 +187,20 @@ def update_test(
         test.results_received_datetime = datetime.now(timezone.utc)
         test.performed_by_id = current_user.id
 
+    # Recalculate on every update so a corrected result clears the flag.
+    critical = evaluate_critical(test)
+    test.is_critical = critical.is_critical
+
     # Result and status changes get their own entries (result_entered, result_updated,
     # result_status_changed); other edits such as notes are logged as test_updated.
     # Everything is logged in the same transaction as the change.
     log_result_changes(db, current_user.id, test, before)
+    log_critical_change(db, current_user.id, test, before, critical.reason)
+    # Technicians are notified when a result becomes critical; a cleared flag closes those notifications.
+    if test.is_critical and not before.get("is_critical"):
+        notify_critical_result(db, test, critical.reason)
+    elif not test.is_critical and before.get("is_critical"):
+        resolve_critical_result(db, test)
     other_fields = [field for field in changes if field not in (*RESULT_FIELDS, "status")]
     if other_fields:
         log_activity(
@@ -311,6 +325,7 @@ def delete_test(
         raise not_found(f"Test with ID {test_id} not found")
 
     test_name, patient_id = test.test_name, test.patient_id
+    db.query(Notification).filter(Notification.test_id == test_id).delete(synchronize_session=False)
     db.delete(test)
     db.commit()
 
@@ -357,4 +372,9 @@ def import_hl7_results(
         )
 
     summary = merge_hl7_results(db, records, current_user.id)
+
+    # Keep unmatched and duplicate records for the Unmatched Machine Results page.
+    failures = record_import_failures(db, summary["results"], records, current_user.id)
+    db.commit()
+    summary["import_batch_id"] = failures[0].import_batch_id if failures else None
     return summary

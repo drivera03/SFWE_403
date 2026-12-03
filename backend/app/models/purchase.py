@@ -39,6 +39,8 @@ class Purchase(Base):
     signature_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     signature_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Drawn signature captured at checkout, stored as a PNG data URL
+    signature_image: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
