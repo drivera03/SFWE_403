@@ -21,6 +21,7 @@ import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
+import Reports from './pages/Reports';
 import './index.css';
 
 export default function App() {
@@ -98,6 +99,7 @@ export default function App() {
               <Route path="/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
+              <Route path="/reports" element={<><Navbar /><Reports /></>} />
               <Route
                 path="/activity-logs"
                 element={

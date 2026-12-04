@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user, require_role
 from app.models.user import User
+from app.models.patient import Patient
 from app.schemas.auth import (
     LoginRequest,
     SwitchRoleRequest,
@@ -149,6 +150,9 @@ def switch_active_role(
     db: Session = Depends(get_db),
 ):
     """Dev/testing utility to switch active persona role and issue an updated token with the target role."""
+    # Patient identities must not use the development persona-switching utility.
+    if current_user.role.lower() == "patient" or getattr(current_user, "patient_id", None) is not None:
+        raise HTTPException(403, "Patient accounts cannot switch roles")
     new_role = body.role.lower().strip()
     # If user exists in DB, update their role as well so db-based queries see the role
     db_user = db.get(User, current_user.id)
@@ -184,6 +188,12 @@ def signup(body: SignupRequest, db: Session = Depends(get_db)):
 
 
 def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None):
+    if body.patient_id is not None:
+        if actor_id is None or body.role != "patient":
+            raise HTTPException(422, "Only manager-registered patient accounts may have a patient link")
+        if db.get(Patient, body.patient_id) is None:
+            raise HTTPException(404, "Patient record not found")
+
     username = body.username or (body.email.split("@")[0] if body.email else None)
     email = body.email or (f"{username}@clms.local" if username else None)
 
@@ -219,6 +229,7 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         email=email.strip().lower() if email else None,
         password_hash=pw_hash,
         role=body.role,
+        patient_id=body.patient_id,
         is_locked=False,
         failed_attempts=0,
         failed_login_attempts=0,
@@ -250,7 +261,7 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         user_id=actor_id if actor_id is not None else new_user.id,
         resource_type="user",
         resource_id=str(new_user.id),
-        details={"username": new_user.username, "email": new_user.email, "role": new_user.role},
+        details={"username": new_user.username, "email": new_user.email, "role": new_user.role, "patient_id": new_user.patient_id},
     )
 
     logger.info("Registered new user email=%s id=%s role=%s", new_user.email, new_user.id, new_user.role)

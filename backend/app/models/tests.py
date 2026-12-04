@@ -116,6 +116,12 @@ class Test(Base):
         Boolean, default=False, server_default=false(), nullable=False
     )
 
+    # Publication metadata; email remains a stub until a transport is configured.
+    portal_available: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivered_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    delivery_email_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
     # Health insurance and billing
     insurance_provider: Mapped[str | None] = mapped_column(String(200))
     insurance_policy_number: Mapped[str | None] = mapped_column(String(100))

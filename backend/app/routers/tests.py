@@ -187,6 +187,18 @@ def update_test(
         test.results_received_datetime = datetime.now(timezone.utc)
         test.performed_by_id = current_user.id
 
+    # A released result must be explicitly delivered again after a correction.
+    release_changed = any(
+        field in changes and before.get(field) != getattr(test, field)
+        for field in (*RESULT_FIELDS, "status")
+    )
+    if test.portal_available and (release_changed or "test_name" in changes):
+        test.portal_available = False
+        test.delivered_at = None
+        test.delivered_by_id = None
+        test.delivery_email_status = None
+        log_activity(db, "result_delivery_revoked", current_user.id, "test", str(test.id), commit=False)
+
     # Recalculate on every update so a corrected result clears the flag.
     critical = evaluate_critical(test)
     test.is_critical = critical.is_critical

@@ -372,6 +372,13 @@ export default function Navbar() {
                   )}
 
                   {isManager && (
+                    <Link to="/reports" className="nav-link" aria-current={location.pathname === '/reports' ? 'page' : undefined}
+                      style={{ padding: '5px 8px', fontSize: '0.84rem', ...(location.pathname === '/reports' ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' } : {}) }}>
+                      Reports
+                    </Link>
+                  )}
+
+                  {isManager && (
                     <Link
                       to="/activity-logs"
                       className="nav-link"

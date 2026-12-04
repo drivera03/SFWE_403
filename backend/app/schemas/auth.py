@@ -27,6 +27,7 @@ class RegisterRequest(BaseModel):
     email: str | None = None
     password: str
     role: str = "technician"
+    patient_id: int | None = Field(None, gt=0, description="Manager-assigned patient record for a patient account")
 
     @field_validator("username")
     @classmethod
@@ -87,6 +88,7 @@ class TokenResponse(BaseModel):
 
 class UserResponse(BaseModel):
     id: int
+    patient_id: int | None = None
     username: str | None = None
     email: str | None = None
     role: str

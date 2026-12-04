@@ -13,14 +13,18 @@ from app.routers import (
     inventory,
     maintenance,
     activity_logs,
+    audit_log,
     purchases,
     notifications,
     machine_results,
     machine_results_staging,
+    reports,
+    results,
 )
 
 def ensure_schema_columns():
     user_columns = [
+        ("patient_id", "INTEGER REFERENCES patients(id) ON DELETE SET NULL"),
         ("username", "VARCHAR(100)"),
         ("email", "VARCHAR(255)"),
         ("password_hash", "VARCHAR(255)"),
@@ -44,6 +48,10 @@ def ensure_schema_columns():
         ("policy_number", "VARCHAR(100)"),
     ]
     test_columns = [
+        ("portal_available", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("delivered_at", "TIMESTAMP WITH TIME ZONE"),
+        ("delivered_by_id", "INTEGER"),
+        ("delivery_email_status", "VARCHAR(30)"),
         ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ("barcode", "VARCHAR(100)"),
         ("barcode_printed", "BOOLEAN DEFAULT FALSE"),
@@ -158,3 +166,9 @@ app.include_router(notifications.router)
 app.include_router(machine_results.router)
 
 app.include_router(machine_results_staging.router)
+
+app.include_router(reports.router)
+
+app.include_router(audit_log.router)
+
+app.include_router(results.router)
