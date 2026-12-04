@@ -83,6 +83,19 @@ class TestResultDelivery(unittest.TestCase):
         self.assertFalse(self.session.get(LabTest, 2).portal_available)
         self.assertEqual(self.session.query(ActivityLog).filter_by(action="result_delivered").count(), 0)
 
+    def test_unchanged_result_and_name_preserve_release(self):
+        from decimal import Decimal
+        result = self.session.get(LabTest, 2)
+        result.result_numeric = Decimal("1.2345")
+        self.session.commit()
+        self.assertEqual(self.deliver().status_code, 200)
+        response = self.client.put("/tests/2", json={
+            "result_numeric": 1.2345, "test_name": result.test_name,
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["portal_available"])
+        self.assertEqual(self.session.query(ActivityLog).filter_by(action="result_delivery_revoked").count(), 0)
+
     def test_correction_revokes_release(self):
         self.assertEqual(self.deliver().status_code, 200)
         response = self.client.put("/tests/2", json={"result_text": "Corrected"})

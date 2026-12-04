@@ -165,6 +165,7 @@ def update_test(
         raise not_found(f"Test with ID {test_id} not found")
 
     before = snapshot_result(test)
+    previous_test_name = test.test_name
     changes = body.model_dump(exclude_unset=True)
     # test_name and status are required columns, so an explicit null means "leave it alone"
     for required in ("test_name", "status"):
@@ -188,11 +189,12 @@ def update_test(
         test.performed_by_id = current_user.id
 
     # A released result must be explicitly delivered again after a correction.
+    after = snapshot_result(test)
     release_changed = any(
-        field in changes and before.get(field) != getattr(test, field)
+        before.get(field) != after.get(field)
         for field in (*RESULT_FIELDS, "status")
     )
-    if test.portal_available and (release_changed or "test_name" in changes):
+    if test.portal_available and (release_changed or previous_test_name != test.test_name):
         test.portal_available = False
         test.delivered_at = None
         test.delivered_by_id = None
