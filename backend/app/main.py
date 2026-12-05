@@ -17,6 +17,8 @@ from app.routers import (
     notifications,
     machine_results,
     machine_results_staging,
+    portal,
+    provider,
 )
 
 def ensure_schema_columns():
@@ -29,6 +31,8 @@ def ensure_schema_columns():
         ("failed_attempts", "INTEGER DEFAULT 0"),
         ("failed_login_attempts", "INTEGER DEFAULT 0"),
         ("locked_until", "TIMESTAMP WITH TIME ZONE"),
+        ("patient_id", "INTEGER REFERENCES patients(id)"),
+        ("physician_id", "INTEGER REFERENCES physicians(id)"),
     ]
     patient_columns = [
         ("name", "VARCHAR(200)"),
@@ -70,6 +74,14 @@ def ensure_schema_columns():
                     conn.commit()
                 except Exception:
                     conn.rollback()
+
+        # ADD COLUMN doesn't create the indexes the model declares for these columns.
+        for col_name in ("patient_id", "physician_id"):
+            try:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_{col_name} ON users ({col_name});"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
 
         for col_name, col_type in patient_columns:
             try:
@@ -158,3 +170,5 @@ app.include_router(notifications.router)
 app.include_router(machine_results.router)
 
 app.include_router(machine_results_staging.router)
+app.include_router(portal.router)
+app.include_router(provider.router)
