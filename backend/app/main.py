@@ -103,6 +103,22 @@ def ensure_schema_columns():
                 except Exception:
                     conn.rollback()
 
+        # Legacy Postgres schemas made older patient fields NOT NULL; drop those constraints
+        # to match models/patient.py (nullable=True) and seed_demo_patient_portal/provider.
+        for nullable_col in ("name", "dob", "address", "phone", "email", "insurance_provider", "policy_number"):
+            try:
+                conn.execute(text(f"ALTER TABLE patients ALTER COLUMN {nullable_col} DROP NOT NULL;"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+
+        for ts_col in ("created_at", "updated_at"):
+            try:
+                conn.execute(text(f"ALTER TABLE patients ALTER COLUMN {ts_col} SET DEFAULT NOW();"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+
         for col_name, col_type in test_columns:
             try:
                 conn.execute(text(f"ALTER TABLE tests ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
