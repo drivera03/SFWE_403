@@ -149,6 +149,12 @@ export default function App() {
               <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route path="/reports" element={<><Navbar /><Reports /></>} />
+              <Route path="/reports/financial" element={<><Navbar /><Reports initialTab="financial" /></>} />
+              <Route path="/reports/inventory" element={<><Navbar /><Reports initialTab="inventory" /></>} />
+              <Route path="/reports/operational" element={<><Navbar /><Reports initialTab="operational" /></>} />
+              <Route path="/reports/compliance" element={<><Navbar /><Reports initialTab="compliance" /></>} />
+              <Route path="/reports/audit-trail" element={<><Navbar /><Reports initialTab="audit" /></>} />
+              <Route path="/audit-trail" element={<><Navbar /><Reports initialTab="audit" /></>} />
               <Route
                 path="/activity-logs"
                 element={

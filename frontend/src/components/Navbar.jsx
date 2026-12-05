@@ -28,6 +28,7 @@ export default function Navbar() {
 
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
+  const isBilling = role === 'billing';
   const isPatient = role === 'patient';
   const isProvider = role === 'physician';
   // External users see only their own view and can't switch roles.
@@ -120,6 +121,7 @@ export default function Navbar() {
     { id: 'specimen_collector', label: 'Specimen Collector' },
     { id: 'technician', label: 'Technician' },
     { id: 'pathologist', label: 'Pathologist' },
+    { id: 'billing', label: 'Billing' },
     { id: 'cashier', label: 'Cashier' },
   ];
 
@@ -163,6 +165,7 @@ export default function Navbar() {
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isReportsActive = location.pathname.startsWith('/reports') || location.pathname === '/audit-trail';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
   return (
@@ -405,9 +408,19 @@ export default function Navbar() {
                     </Link>
                   )}
 
-                  {isManager && (
-                    <Link to="/reports" className="nav-link" aria-current={location.pathname === '/reports' ? 'page' : undefined}
-                      style={{ padding: '5px 8px', fontSize: '0.84rem', ...(location.pathname === '/reports' ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' } : {}) }}>
+                  {(isManager || isBilling) && (
+                    <Link
+                      to={isManager ? '/reports' : '/reports/financial'}
+                      className="nav-link"
+                      aria-current={isReportsActive ? 'page' : undefined}
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isReportsActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                    >
                       Reports
                     </Link>
                   )}
