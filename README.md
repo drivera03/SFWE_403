@@ -522,3 +522,48 @@ The upload/staging workflow and import-failure review workflow coexist:
 staging batches; `/unmatched-results` reviews individual unmatched/duplicate
 failures created by the existing HL7 import. The failure review API remains at
 `/machine-results/failures`. Staging does not create or resolve import failures.
+## Integration contract (EHR and accounting)
+
+Contract version: **v0**. These endpoints are stubs (SXFT5-228). They check the
+user's role and the request body, then return `501 Not Implemented`. The paths,
+bodies and roles below will stay the same when the real integration is built.
+All endpoints need a Lab Manager token (`Authorization: Bearer <token>`).
+
+| Method | Path | Direction | Purpose |
+|---|---|---|---|
+| GET | `/integrations/status` | — | Which integrations are on (both `false` for now). Returns 200. |
+| GET | `/integrations/ehr/patients/{patient_id}` | CLMS → EHR | EHR pulls a patient's demographics and insurance. |
+| POST | `/integrations/ehr/orders` | EHR → CLMS | EHR sends a new lab order; will create a pending test. |
+| POST | `/integrations/ehr/results` | CLMS → EHR | Send a validated test result to the EHR. |
+| POST | `/integrations/accounting/transactions` | CLMS → accounting | Send purchases and refunds for a date range. |
+
+Request bodies:
+
+```json
+// POST /integrations/ehr/orders
+{ "external_order_id": "EHR-1001", "patient_id": 1, "test_name": "CBC",
+  "physician_name": "Dr. Grey", "notes": null }
+
+// POST /integrations/ehr/results
+{ "test_id": 42 }
+
+// POST /integrations/accounting/transactions  (dates inclusive, YYYY-MM-DD)
+{ "start": "2026-12-01", "end": "2026-12-31" }
+```
+
+Responses:
+
+- `501` (stub): `{"detail": {"status": "not_implemented", "integration": "ehr", "operation": "import_order", "contract_version": "v0"}}`
+- `422`: body is missing a field or has the wrong type
+- `401` / `403`: no token, or the user is not a Lab Manager
+- Once built, the POST endpoints will return `202 Accepted`.
+
+## Reports
+
+Dates are inclusive UTC days (`YYYY-MM-DD`). `start` after `end` returns 400.
+
+| Endpoint | Roles | What it shows |
+|---|---|---|
+| `GET /reports/financial?start=&end=` | Lab Manager, Billing | Gross sales, refunds, net revenue, totals by payment method and by day |
+| `GET /reports/inventory?start=&end=` | Lab Manager | Supplies received, used and removed per item (from the activity log), plus current low-stock, expiring-soon (30 days) and expired lots |
+| `GET /reports/operational` (optional `start`/`end`) | Lab Manager | Turnaround time (collection → results received, in hours) overall and per test, and per-machine tests run, completion rate, turnaround and maintenance status |
