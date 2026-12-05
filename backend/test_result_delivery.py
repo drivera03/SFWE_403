@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-import test_reports as fixtures
+import test_compliance_report as fixtures
 from app.main import app
 from app.models.activity_log import ActivityLog
 from app.models.patient import Patient

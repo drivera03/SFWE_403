@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-import test_reports as fixtures
+import test_compliance_report as fixtures
 from app.dependencies import get_current_user
 from app.main import app
 from app.models.patient import Patient
@@ -92,8 +92,11 @@ class TestPatientResults(unittest.TestCase):
     def test_registration_link_validation(self):
         payload = {"username": "portal", "password": "test-password", "role": "patient", "patient_id": 999}
         self.assertEqual(self.client.post("/auth/register", json=payload).status_code, 404)
-        payload.update(role="technician", patient_id=1)
-        self.assertEqual(self.client.post("/auth/register", json=payload).status_code, 422)
+        # A patient link on a staff account is ignored rather than rejected (see test_portal.py).
+        payload.update(username="portal-tech", role="technician", patient_id=1)
+        response = self.client.post("/auth/register", json=payload)
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.json()["patient_id"])
         self.assertEqual(self.client.post("/auth/signup", json={
             "email": "portal@example.com", "password": "test-password", "patient_id": 1,
         }).status_code, 422)

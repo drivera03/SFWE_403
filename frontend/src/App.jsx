@@ -6,6 +6,11 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ChangePassword from './pages/ChangePassword';
 import ProtectedRoute from './components/ProtectedRoute';
+import RoleRoute from './components/RoleRoute';
+import PatientPortal from './pages/PatientPortal';
+import PatientPortalResult from './pages/PatientPortalResult';
+import ProviderDashboard from './pages/ProviderDashboard';
+import ProviderTestDetail from './pages/ProviderTestDetail';
 import Patients from './pages/Patients';
 import PatientDetail from './pages/PatientDetail';
 import PatientEdit from './pages/PatientEdit';
@@ -34,6 +39,59 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route element={<ProtectedRoute />}>
+              <Route
+                path="/change-password"
+                element={
+                  <>
+                    <Navbar />
+                    <ChangePassword />
+                  </>
+                }
+              />
+              {/* Patient results portal: patients only */}
+              <Route element={<RoleRoute allow={['patient']} />}>
+                <Route
+                  path="/portal"
+                  element={
+                    <>
+                      <Navbar />
+                      <PatientPortal />
+                    </>
+                  }
+                />
+                <Route
+                  path="/portal/results/:testId"
+                  element={
+                    <>
+                      <Navbar />
+                      <PatientPortalResult />
+                    </>
+                  }
+                />
+              </Route>
+              {/* Provider test view: ordering physicians only */}
+              <Route element={<RoleRoute allow={['physician']} />}>
+                <Route
+                  path="/provider"
+                  element={
+                    <>
+                      <Navbar />
+                      <ProviderDashboard />
+                    </>
+                  }
+                />
+                <Route
+                  path="/provider/tests/:testId"
+                  element={
+                    <>
+                      <Navbar />
+                      <ProviderTestDetail />
+                    </>
+                  }
+                />
+              </Route>
+              {/* Laboratory staff pages: patients go to /portal, physicians to /provider */}
+              <Route element={<RoleRoute deny={['patient', 'physician']} />}>
               <Route path="/patients" element={<Patients />} />
               <Route
                 path="/patients/:id"
@@ -76,15 +134,6 @@ export default function App() {
               <Route path="/tests/intake" element={<TestIntake />} />
               <Route path="/test/intake" element={<TestIntake />} />
               <Route path="/tests/new" element={<TestIntake />} />
-              <Route
-                path="/change-password"
-                element={
-                  <>
-                    <Navbar />
-                    <ChangePassword />
-                  </>
-                }
-              />
               <Route
                 path="/unlock-accounts"
                 element={
@@ -136,6 +185,7 @@ export default function App() {
                   </>
                 }
               />
+              </Route>
             </Route>
             <Route
               path="*"
