@@ -17,6 +17,8 @@ from app.routers import (
     notifications,
     machine_results,
     machine_results_staging,
+    reports,
+    integrations,
 )
 
 def ensure_schema_columns():
@@ -158,3 +160,5 @@ app.include_router(notifications.router)
 app.include_router(machine_results.router)
 
 app.include_router(machine_results_staging.router)
+app.include_router(reports.router)
+app.include_router(integrations.router)
