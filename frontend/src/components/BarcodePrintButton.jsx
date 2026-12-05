@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { generateBarcode, getTestBarcode, apiErrorMessage } from '../services/tests';
 
@@ -29,15 +29,19 @@ export default function BarcodePrintButton({
   const [printData, setPrintData] = useState(null);
   const [copiedType, setCopiedType] = useState(null); // 'analyzer' | 'barcode' | null
 
-  useEffect(() => {
+  // Sync local state when the props change, during render rather than in an
+  // effect (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
+  const [prevBarcodePrinted, setPrevBarcodePrinted] = useState(barcodePrinted);
+  if (barcodePrinted !== prevBarcodePrinted) {
+    setPrevBarcodePrinted(barcodePrinted);
     setIsPrinted(Boolean(barcodePrinted));
-  }, [barcodePrinted]);
+  }
 
-  useEffect(() => {
-    if (barcode) {
-      setCurrentBarcode(barcode);
-    }
-  }, [barcode]);
+  const [prevBarcode, setPrevBarcode] = useState(barcode);
+  if (barcode !== prevBarcode) {
+    setPrevBarcode(barcode);
+    if (barcode) setCurrentBarcode(barcode);
+  }
 
   const handlePrint = async () => {
     if (isPrinted || loading) return;

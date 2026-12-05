@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_role
+from app.models.patient import Patient
+from app.models.tests import Physician
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -150,6 +152,22 @@ def switch_active_role(
 ):
     """Dev/testing utility to switch active persona role and issue an updated token with the target role."""
     new_role = body.role.lower().strip()
+
+    # Patient accounts may never take on a staff role: that would expose every
+    # patient's records.
+    if getattr(current_user, "patient_id", None) is not None or current_user.role == "patient":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Patient accounts cannot switch roles")
+    # Likewise a provider account sees only the tests its physician ordered.
+    if getattr(current_user, "physician_id", None) is not None or current_user.role == "physician":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Physician accounts cannot switch roles")
+    # Patient and physician accounts must be linked to a record, which only
+    # registration by a lab manager does.
+    if new_role in ("patient", "physician"):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Cannot switch to the {new_role} role; {new_role} accounts are created by a lab manager",
+        )
+
     # If user exists in DB, update their role as well so db-based queries see the role
     db_user = db.get(User, current_user.id)
     if db_user:
@@ -211,6 +229,11 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
                 detail="Email already exists",
             )
 
+    if body.role == "patient" and db.get(Patient, body.patient_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Patient with ID {body.patient_id} not found")
+    if body.role == "physician" and db.get(Physician, body.physician_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Physician with ID {body.physician_id} not found")
+
     # Hash password with bcrypt before storage
     pw_hash = password_hash.hash(body.password)
 
@@ -223,6 +246,8 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         failed_attempts=0,
         failed_login_attempts=0,
         locked_until=None,
+        patient_id=body.patient_id if body.role == "patient" else None,
+        physician_id=body.physician_id if body.role == "physician" else None,
     )
     db.add(new_user)
     try:
@@ -289,12 +314,16 @@ def unlock_user(
             detail=f"User with ID {user_id} not found",
         )
 
+    was_locked = is_locked(target_user)
     target_user.is_locked = False
     target_user.failed_attempts = 0
     target_user.failed_login_attempts = 0
     target_user.locked_until = None
     db.commit()
     db.refresh(target_user)
+    logger.info(
+        "Account unlocked user_id=%s by=%s was_locked=%s", target_user.id, current_user.id, was_locked
+    )
 
     # Record unlock event in activity log
     log_activity(
@@ -324,6 +353,8 @@ def get_me(current_user: User = Depends(get_current_user)):
         "role": current_user.role,
         "is_locked": current_user.is_locked,
         "failed_attempts": current_user.failed_attempts,
+        "patient_id": getattr(current_user, "patient_id", None),
+        "physician_id": getattr(current_user, "physician_id", None),
     }
 
 
