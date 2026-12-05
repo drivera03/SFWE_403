@@ -1,0 +1,194 @@
+/* Provider (ordering physician) test view. Builds on portal.css. */
+
+.provider-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .provider-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.provider-main {
+  min-width: 0;
+}
+
+/* Patient roster */
+.provider-roster {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  overflow: hidden;
+  position: sticky;
+  top: 1rem;
+}
+
+.provider-roster-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem 0.9rem 0.6rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.provider-roster-header .portal-section-title {
+  margin: 0;
+}
+
+.provider-roster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.provider-roster-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text-main);
+}
+
+.provider-roster-item:hover {
+  background: var(--bg-card-hover);
+}
+
+.provider-roster-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.provider-roster-item.is-active {
+  background: var(--blue-50);
+  border-color: var(--blue-100);
+}
+
+.provider-roster-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.provider-roster-counts {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.provider-count-abnormal {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.provider-roster-empty {
+  padding: 0.6rem 0.7rem;
+}
+
+/* Filters */
+.provider-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  align-self: end;
+  padding-bottom: 0.55rem;
+  cursor: pointer;
+}
+
+/* Badges */
+.report-status-final {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.report-status-preliminary {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.report-status-pending {
+  background: #f1f5f9;
+  color: var(--text-muted);
+}
+
+.critical-pill {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.provider-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+/* Table rows */
+.provider-row-critical td:first-child {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+.provider-row-critical {
+  background: var(--danger-bg);
+}
+
+.provider-row-current {
+  background: var(--blue-50);
+}
+
+.provider-report-id {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.provider-stat-critical .portal-stat-value {
+  color: var(--danger);
+}
+
+.provider-history-table {
+  margin-top: 0.75rem;
+}
+
+@media print {
+  .provider-layout {
+    display: block;
+  }
+
+  .critical-pill {
+    border: 1px solid #000;
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
+
+/* Five stat tiles in one row on wide screens. */
+@media (min-width: 900px) {
+  .provider-page .portal-summary {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.provider-page .portal-detail-card + .portal-trend {
+  margin-top: 1.25rem;
+}

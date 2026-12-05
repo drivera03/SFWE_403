@@ -84,7 +84,7 @@ class TestUnlock(unittest.TestCase):
 
     def test_manager_unlocks_account(self):
         r = self.client.post("/auth/unlock/3", headers=self.manager_hdr)
-        self.assertEqual(r.status_code, 204)
+        self.assertEqual(r.status_code, 200)
         user = self.locked_user()
         self.assertEqual(user.failed_login_attempts, 0)
         self.assertIsNone(user.locked_until)
@@ -97,7 +97,7 @@ class TestUnlock(unittest.TestCase):
 
     def test_unlocking_unlocked_account_is_harmless(self):
         r = self.client.post("/auth/unlock/2", headers=self.manager_hdr)
-        self.assertEqual(r.status_code, 204)
+        self.assertEqual(r.status_code, 200)
         self.db.expire_all()
         self.assertEqual(self.db.get(User, 2).failed_login_attempts, 0)
 

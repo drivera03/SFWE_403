@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 VALID_ROLES = {
     "lab_manager",
@@ -25,8 +25,13 @@ class SwitchRoleRequest(BaseModel):
 class RegisterRequest(BaseModel):
     username: str | None = None
     email: str | None = None
-    password: str
-    role: str = "technician"
+    password: str = Field(min_length=8)
+    # Required: lab managers must choose the role explicitly.
+    role: str
+    # Required when role is "patient": links the account to its patient record.
+    patient_id: int | None = None
+    # Required when role is "physician": links the account to its physician record.
+    physician_id: int | None = None
 
     @field_validator("username")
     @classmethod
@@ -40,8 +45,9 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if not v or len(v) < 1:
-            raise ValueError("Password cannot be empty")
+        # bcrypt only accepts up to 72 bytes; longer passwords would fail on hashing.
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 bytes")
         return v
 
     @field_validator("role")
@@ -51,6 +57,14 @@ class RegisterRequest(BaseModel):
         if cleaned not in VALID_ROLES:
             raise ValueError(f"Invalid role '{v}'. Allowed roles are: {', '.join(sorted(VALID_ROLES))}")
         return cleaned
+
+    @model_validator(mode="after")
+    def patient_requires_record(self):
+        if self.role == "patient" and self.patient_id is None:
+            raise ValueError("patient_id is required for patient accounts")
+        if self.role == "physician" and self.physician_id is None:
+            raise ValueError("physician_id is required for physician accounts")
+        return self
 
 
 class SignupRequest(BaseModel):
@@ -92,6 +106,8 @@ class UserResponse(BaseModel):
     role: str
     is_locked: bool = False
     failed_attempts: int = 0
+    patient_id: int | None = None
+    physician_id: int | None = None
 
     class Config:
         from_attributes = True
