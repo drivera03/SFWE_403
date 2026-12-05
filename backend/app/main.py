@@ -10,6 +10,7 @@ from app.routers import (
     auth,
     patients,
     tests,
+    providers,
     inventory,
     maintenance,
     activity_logs,
@@ -61,6 +62,10 @@ def ensure_schema_columns():
         ("barcode_printed", "BOOLEAN DEFAULT FALSE"),
         ("barcode_printed_at", "TIMESTAMP WITH TIME ZONE"),
         ("barcode_printed_by_id", "INTEGER"),
+    ]
+
+    physician_columns = [
+        ("user_id", "INTEGER REFERENCES users(id)"),
     ]
 
     purchase_columns = [
@@ -131,6 +136,25 @@ def ensure_schema_columns():
                 except Exception:
                     conn.rollback()
 
+        for col_name, col_type in physician_columns:
+            try:
+                conn.execute(text(f"ALTER TABLE physicians ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                    conn.execute(text(f"ALTER TABLE physicians ADD COLUMN {col_name} {col_type};"))
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+        try:
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_physicians_user_id ON physicians (user_id);"
+            ))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+
         for col_name, col_type in purchase_columns:
             try:
                 conn.execute(text(f"ALTER TABLE purchases ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
@@ -186,6 +210,7 @@ def db_check():
 app.include_router(auth.router)
 app.include_router(patients.router)
 app.include_router(tests.router)
+app.include_router(providers.router)
 app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
