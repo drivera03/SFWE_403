@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from app.database import SessionLocal
 from app.models.inventory import InventoryItem
 from app.models.maintenance import MaintenanceLog
+from app.models.patient import Patient
 from app.models.tests import Instrument, Physician
 from app.models.user import User
 from app.security import password_hash
@@ -18,12 +19,19 @@ DEMO_USERS = [
     ("pathologist@example.com", "pathologist", "changeme123"),
     ("billing@example.com", "billing", "changeme123"),
     ("physician@example.com", "physician", "changeme123"),
+    ("patient@example.com", "patient", "changeme123"),
 ]
 
 # Demo provider login -> the physician record it views tests for.
 DEMO_PHYSICIAN_ACCOUNTS = {
     "physician@example.com": "Dr. Gregory House",
 }
+
+# Demo patient login -> the patient record it may view (created if missing).
+DEMO_PATIENT_ACCOUNT = ("patient@example.com", {
+    "first_name": "Jordan", "last_name": "Demo", "date_of_birth": date(1990, 4, 12),
+    "email": "patient@example.com",
+})
 
 DEMO_PHYSICIANS = [
     "Dr. Gregory House",
@@ -59,6 +67,11 @@ def seed_demo_users() -> None:
             physician = db.query(Physician).filter(Physician.name == p_name).first()
             if account and physician and physician.user_id is None:
                 physician.user_id = account.id
+
+        patient_email, patient_fields = DEMO_PATIENT_ACCOUNT
+        account = db.query(User).filter(User.email == patient_email).first()
+        if account and not db.query(Patient).filter(Patient.user_id == account.id).first():
+            db.add(Patient(**patient_fields, user_id=account.id))
 
         for inst_name in DEMO_INSTRUMENTS:
             if not db.query(Instrument).filter(Instrument.name == inst_name).first():

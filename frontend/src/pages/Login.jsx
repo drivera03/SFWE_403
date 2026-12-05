@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import { useAuth } from "../hooks/useAuth";
+import { homePathFor } from "../utils/roles";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -18,12 +19,12 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      await login(form.email, form.password);
+      const me = await login(form.email, form.password);
       const from = location.state?.from;
       const destination = from?.pathname?.startsWith("/") &&
         !from.pathname.startsWith("//") && from.pathname !== "/login"
         ? { pathname: from.pathname, search: from.search, hash: from.hash }
-        : "/patients";
+        : homePathFor(me?.role);
       navigate(destination, { replace: true });
     } catch (err) {
       setError(err.message);

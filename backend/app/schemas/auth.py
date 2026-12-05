@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 VALID_ROLES = {
     "lab_manager",
@@ -27,6 +27,9 @@ class RegisterRequest(BaseModel):
     email: str | None = None
     password: str
     role: str = "technician"
+    # Required for patient and physician accounts: the record the account may see.
+    patient_id: int | None = None
+    physician_id: int | None = None
 
     @field_validator("username")
     @classmethod
@@ -51,6 +54,22 @@ class RegisterRequest(BaseModel):
         if cleaned not in VALID_ROLES:
             raise ValueError(f"Invalid role '{v}'. Allowed roles are: {', '.join(sorted(VALID_ROLES))}")
         return cleaned
+
+    @model_validator(mode="after")
+    def check_record_link(self):
+        if self.role == "patient":
+            if self.patient_id is None:
+                raise ValueError("patient_id is required for a patient account")
+            if self.physician_id is not None:
+                raise ValueError("A patient account cannot be linked to a physician")
+        elif self.role == "physician":
+            if self.physician_id is None:
+                raise ValueError("physician_id is required for a physician account")
+            if self.patient_id is not None:
+                raise ValueError("A physician account cannot be linked to a patient")
+        elif self.patient_id is not None or self.physician_id is not None:
+            raise ValueError("Only patient and physician accounts are linked to a record")
+        return self
 
 
 class SignupRequest(BaseModel):

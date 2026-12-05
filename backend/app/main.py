@@ -11,6 +11,7 @@ from app.routers import (
     patients,
     tests,
     providers,
+    patient_portal,
     inventory,
     maintenance,
     activity_logs,
@@ -45,6 +46,7 @@ def ensure_schema_columns():
         ("email", "VARCHAR(255)"),
         ("insurance_provider", "VARCHAR(200)"),
         ("policy_number", "VARCHAR(100)"),
+        ("user_id", "INTEGER REFERENCES users(id)"),
     ]
     test_columns = [
         ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
@@ -113,13 +115,15 @@ def ensure_schema_columns():
                     conn.commit()
                 except Exception:
                     conn.rollback()
-        try:
-            conn.execute(text(
-                "CREATE UNIQUE INDEX IF NOT EXISTS ix_physicians_user_id ON physicians (user_id);"
-            ))
-            conn.commit()
-        except Exception:
-            conn.rollback()
+        for index_sql in (
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_physicians_user_id ON physicians (user_id);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_patients_user_id ON patients (user_id);",
+        ):
+            try:
+                conn.execute(text(index_sql))
+                conn.commit()
+            except Exception:
+                conn.rollback()
 
         for col_name, col_type in purchase_columns:
             try:
@@ -177,6 +181,7 @@ app.include_router(auth.router)
 app.include_router(patients.router)
 app.include_router(tests.router)
 app.include_router(providers.router)
+app.include_router(patient_portal.router)
 app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)

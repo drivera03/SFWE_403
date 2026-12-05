@@ -35,6 +35,14 @@ LAB_STAFF_ROLES = (
 PHYSICIAN = "physician"
 PROVIDER_ROLES = (PHYSICIAN,)
 
+# Patients may only see their own record, through the /patient-portal endpoints.
+PATIENT = "patient"
+PATIENT_ROLES = (PATIENT,)
+
+# Accounts scoped to their own (or their linked patients') records. They are
+# never allowed onto the lab-staff routers and cannot switch roles.
+EXTERNAL_ROLES = (*PROVIDER_ROLES, *PATIENT_ROLES)
+
 # Billing / point-of-sale (purchases, receipts). Mirrored on the frontend by
 # CHECKOUT_ROLES in frontend/src/utils/pricing.js.
 BILLING_ROLES = (CASHIER, BILLING, LAB_MANAGER, "manager")

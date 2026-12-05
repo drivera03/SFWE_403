@@ -21,6 +21,9 @@ import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
+import PatientPortal from './pages/PatientPortal';
+import ProviderPortal from './pages/ProviderPortal';
+import { PATIENT_PORTAL_PATH, PATIENT_ROLE, PHYSICIAN_ROLE, PROVIDER_PORTAL_PATH } from './utils/roles';
 import './index.css';
 
 export default function App() {
@@ -33,6 +36,24 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
             <Route element={<ProtectedRoute />}>
+              <Route
+                path="/change-password"
+                element={
+                  <>
+                    <Navbar />
+                    <ChangePassword />
+                  </>
+                }
+              />
+            </Route>
+            <Route element={<ProtectedRoute roles={[PATIENT_ROLE]} />}>
+              <Route path={PATIENT_PORTAL_PATH} element={<PatientPortal />} />
+            </Route>
+            <Route element={<ProtectedRoute roles={[PHYSICIAN_ROLE]} />}>
+              <Route path={PROVIDER_PORTAL_PATH} element={<ProviderPortal />} />
+            </Route>
+            {/* Lab staff only; patient and provider accounts are sent to their portal. */}
+            <Route element={<ProtectedRoute staffOnly />}>
               <Route path="/patients" element={<Patients />} />
               <Route
                 path="/patients/:id"
@@ -75,15 +96,6 @@ export default function App() {
               <Route path="/tests/intake" element={<TestIntake />} />
               <Route path="/test/intake" element={<TestIntake />} />
               <Route path="/tests/new" element={<TestIntake />} />
-              <Route
-                path="/change-password"
-                element={
-                  <>
-                    <Navbar />
-                    <ChangePassword />
-                  </>
-                }
-              />
               <Route
                 path="/unlock-accounts"
                 element={

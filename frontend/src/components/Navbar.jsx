@@ -5,6 +5,8 @@ import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
 import { canUploadMachineResults } from '../services/machineResultUploads';
 import InventoryNotificationModal from './InventoryNotificationModal';
+import PortalNavbar from './PortalNavbar';
+import { isExternalRole } from '../utils/roles';
 import { canCheckout } from '../utils/pricing';
 import { CriticalAlertsSection } from './CriticalNotifications';
 import { useCriticalNotifications } from '../hooks/useCriticalNotifications';
@@ -160,6 +162,9 @@ export default function Navbar() {
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
+
+  // Patient and provider accounts get a navbar without lab links or the role switcher.
+  if (isAuthenticated && isExternalRole(role)) return <PortalNavbar />;
 
   return (
     <>
