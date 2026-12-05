@@ -44,6 +44,12 @@ class Physician(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
+    # Login account for this physician (role "physician"), used to scope the
+    # provider portal to the physician's own patients. Null for physicians
+    # who only appear as ordering doctors and have no CLMS account.
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), unique=True, index=True, nullable=True
+    )
 
     tests: Mapped[list["Test"]] = relationship(back_populates="physician")
 

@@ -17,7 +17,13 @@ DEMO_USERS = [
     ("cashier@example.com", "cashier", "changeme123"),
     ("pathologist@example.com", "pathologist", "changeme123"),
     ("billing@example.com", "billing", "changeme123"),
+    ("physician@example.com", "physician", "changeme123"),
 ]
+
+# Demo provider login -> the physician record it views tests for.
+DEMO_PHYSICIAN_ACCOUNTS = {
+    "physician@example.com": "Dr. Gregory House",
+}
 
 DEMO_PHYSICIANS = [
     "Dr. Gregory House",
@@ -46,6 +52,13 @@ def seed_demo_users() -> None:
         for p_name in DEMO_PHYSICIANS:
             if not db.query(Physician).filter(Physician.name == p_name).first():
                 db.add(Physician(name=p_name))
+
+        db.flush()
+        for email, p_name in DEMO_PHYSICIAN_ACCOUNTS.items():
+            account = db.query(User).filter(User.email == email).first()
+            physician = db.query(Physician).filter(Physician.name == p_name).first()
+            if account and physician and physician.user_id is None:
+                physician.user_id = account.id
 
         for inst_name in DEMO_INSTRUMENTS:
             if not db.query(Instrument).filter(Instrument.name == inst_name).first():
