@@ -20,7 +20,7 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Set only for role "patient": the patient record this account may view.
     patient_id: Mapped[int | None] = mapped_column(
-        ForeignKey("patients.id"), nullable=True, index=True
+        ForeignKey("patients.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # Set only for role "physician": the ordering-physician record whose tests
     # this account may view.

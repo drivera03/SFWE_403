@@ -275,7 +275,7 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         user_id=actor_id if actor_id is not None else new_user.id,
         resource_type="user",
         resource_id=str(new_user.id),
-        details={"username": new_user.username, "email": new_user.email, "role": new_user.role},
+        details={"username": new_user.username, "email": new_user.email, "role": new_user.role, "patient_id": new_user.patient_id},
     )
 
     logger.info("Registered new user email=%s id=%s role=%s", new_user.email, new_user.id, new_user.role)

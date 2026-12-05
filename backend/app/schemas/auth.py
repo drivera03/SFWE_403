@@ -29,9 +29,9 @@ class RegisterRequest(BaseModel):
     # Required: lab managers must choose the role explicitly.
     role: str
     # Required when role is "patient": links the account to its patient record.
-    patient_id: int | None = None
+    patient_id: int | None = Field(None, gt=0, description="Manager-assigned patient record for a patient account")
     # Required when role is "physician": links the account to its physician record.
-    physician_id: int | None = None
+    physician_id: int | None = Field(None, gt=0)
 
     @field_validator("username")
     @classmethod

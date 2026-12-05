@@ -70,6 +70,10 @@ class TestResponse(BaseModel):
     status: ResultStatus
     results_received_datetime: datetime | None = None
     is_critical: bool = False
+    portal_available: bool = False
+    delivered_at: datetime | None = None
+    delivered_by_id: int | None = None
+    delivery_email_status: str | None = None
     critical_reason: str | None = None
     critical_low: float | None = None
     critical_high: float | None = None

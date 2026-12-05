@@ -25,7 +25,10 @@ def start_of_day(day: date, tz_offset: int = 0) -> datetime:
     `tz_offset` follows JavaScript's Date.getTimezoneOffset(): minutes to add to
     local time to get UTC (e.g. 420 for Arizona, UTC-7). Timestamps are stored in UTC.
     """
-    return datetime.combine(day, time.min, tzinfo=timezone.utc) + timedelta(minutes=tz_offset)
+    try:
+        return datetime.combine(day, time.min, tzinfo=timezone.utc) + timedelta(minutes=tz_offset)
+    except OverflowError:
+        raise HTTPException(422, "Date and timezone offset exceed supported range")
 
 
 def escape_like(term: str) -> str:
@@ -57,8 +60,7 @@ def list_log_users(db: Session = Depends(get_db)):
     return db.query(User).filter(User.id.in_(logged_ids)).order_by(User.username, User.email).all()
 
 
-@router.get("", response_model=list[ActivityLogResponse])
-def list_activity_logs(
+def filtered_activity_logs(
     search: str | None = Query(
         None, max_length=200,
         description="Case-insensitive text match on action, resource, details, username, or email",
@@ -72,8 +74,8 @@ def list_activity_logs(
         0, ge=-840, le=840,
         description="Viewer's offset in minutes, as JS getTimezoneOffset() returns, so dates mean local days",
     ),
-    limit: int = Query(100, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    resource_type: str | None = Query(None, min_length=1, max_length=50),
+    resource_id: str | None = Query(None, min_length=1, max_length=100),
     db: Session = Depends(get_db),
 ):
     """List activity log entries, newest first, with optional filters.
@@ -113,19 +115,22 @@ def list_activity_logs(
         query = query.filter(ActivityLog.user_id == user_id)
     if action is not None:
         query = query.filter(ActivityLog.action == action)
+    if resource_type is not None:
+        query = query.filter(ActivityLog.resource_type == resource_type)
+    if resource_id is not None:
+        query = query.filter(ActivityLog.resource_id == resource_id)
     if start_date is not None:
         query = query.filter(ActivityLog.timestamp >= start_of_day(start_date, tz_offset))
+    if end_date == date.max:
+        raise HTTPException(422, "end_date must be before 9999-12-31")
     if end_date is not None:
         # Half-open upper bound so the whole end day is included.
         query = query.filter(ActivityLog.timestamp < start_of_day(end_date + timedelta(days=1), tz_offset))
 
-    rows = (
-        query.order_by(ActivityLog.timestamp.desc(), ActivityLog.id.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    return query
 
+
+def activity_log_items(rows):
     return [
         ActivityLogResponse(
             id=log.id,
@@ -140,3 +145,14 @@ def list_activity_logs(
         )
         for log, user in rows
     ]
+
+
+@router.get("", response_model=list[ActivityLogResponse])
+def list_activity_logs(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    query=Depends(filtered_activity_logs),
+):
+    """List audit entries newest first, preserving the existing list response."""
+    rows = query.order_by(ActivityLog.timestamp.desc(), ActivityLog.id.desc()).offset(offset).limit(limit).all()
+    return activity_log_items(rows)
