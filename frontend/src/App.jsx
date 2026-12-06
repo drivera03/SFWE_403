@@ -6,6 +6,11 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ChangePassword from './pages/ChangePassword';
 import ProtectedRoute from './components/ProtectedRoute';
+import RoleRoute from './components/RoleRoute';
+import PatientPortal from './pages/PatientPortal';
+import PatientPortalResult from './pages/PatientPortalResult';
+import ProviderDashboard from './pages/ProviderDashboard';
+import ProviderTestDetail from './pages/ProviderTestDetail';
 import Patients from './pages/Patients';
 import PatientDetail from './pages/PatientDetail';
 import PatientEdit from './pages/PatientEdit';
@@ -21,9 +26,7 @@ import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
-import PatientPortal from './pages/PatientPortal';
-import ProviderPortal from './pages/ProviderPortal';
-import { PATIENT_PORTAL_PATH, PATIENT_ROLE, PHYSICIAN_ROLE, PROVIDER_PORTAL_PATH } from './utils/roles';
+import Reports from './pages/Reports';
 import './index.css';
 
 export default function App() {
@@ -45,15 +48,50 @@ export default function App() {
                   </>
                 }
               />
-            </Route>
-            <Route element={<ProtectedRoute roles={[PATIENT_ROLE]} />}>
-              <Route path={PATIENT_PORTAL_PATH} element={<PatientPortal />} />
-            </Route>
-            <Route element={<ProtectedRoute roles={[PHYSICIAN_ROLE]} />}>
-              <Route path={PROVIDER_PORTAL_PATH} element={<ProviderPortal />} />
-            </Route>
-            {/* Lab staff only; patient and provider accounts are sent to their portal. */}
-            <Route element={<ProtectedRoute staffOnly />}>
+              {/* Patient results portal: patients only */}
+              <Route element={<RoleRoute allow={['patient']} />}>
+                <Route
+                  path="/portal"
+                  element={
+                    <>
+                      <Navbar />
+                      <PatientPortal />
+                    </>
+                  }
+                />
+                <Route
+                  path="/portal/results/:testId"
+                  element={
+                    <>
+                      <Navbar />
+                      <PatientPortalResult />
+                    </>
+                  }
+                />
+              </Route>
+              {/* Provider test view: ordering physicians only */}
+              <Route element={<RoleRoute allow={['physician']} />}>
+                <Route
+                  path="/provider"
+                  element={
+                    <>
+                      <Navbar />
+                      <ProviderDashboard />
+                    </>
+                  }
+                />
+                <Route
+                  path="/provider/tests/:testId"
+                  element={
+                    <>
+                      <Navbar />
+                      <ProviderTestDetail />
+                    </>
+                  }
+                />
+              </Route>
+              {/* Laboratory staff pages: patients go to /portal, physicians to /provider */}
+              <Route element={<RoleRoute deny={['patient', 'physician']} />}>
               <Route path="/patients" element={<Patients />} />
               <Route
                 path="/patients/:id"
@@ -110,6 +148,13 @@ export default function App() {
               <Route path="/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
+              <Route path="/reports" element={<><Navbar /><Reports /></>} />
+              <Route path="/reports/financial" element={<><Navbar /><Reports initialTab="financial" /></>} />
+              <Route path="/reports/inventory" element={<><Navbar /><Reports initialTab="inventory" /></>} />
+              <Route path="/reports/operational" element={<><Navbar /><Reports initialTab="operational" /></>} />
+              <Route path="/reports/compliance" element={<><Navbar /><Reports initialTab="compliance" /></>} />
+              <Route path="/reports/audit-trail" element={<><Navbar /><Reports initialTab="audit" /></>} />
+              <Route path="/audit-trail" element={<><Navbar /><Reports initialTab="audit" /></>} />
               <Route
                 path="/activity-logs"
                 element={
@@ -146,6 +191,7 @@ export default function App() {
                   </>
                 }
               />
+              </Route>
             </Route>
             <Route
               path="*"

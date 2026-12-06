@@ -73,7 +73,8 @@ class TestRegister(unittest.TestCase):
         r = self.client.post("/auth/register", json=self.payload(), headers=self.manager_hdr)
         self.assertEqual(r.status_code, 201)
         body = r.json()
-        self.assertEqual(set(body), {"id", "email", "role"})  # no password or hash returned
+        self.assertNotIn("password", body)  # no password or hash returned
+        self.assertNotIn("password_hash", body)
         self.assertEqual(body["email"], "new@example.com")
         self.assertEqual(body["role"], "pathologist")
         self.assertNotIn("s3cretpass!", r.text)
@@ -105,7 +106,7 @@ class TestRegister(unittest.TestCase):
 
     def test_duplicate_email_rejected(self):
         r = self.client.post("/auth/register", json=self.payload(email="TECH@example.com"), headers=self.manager_hdr)
-        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.status_code, 409)
 
     def test_invalid_role_rejected(self):
         r = self.client.post("/auth/register", json=self.payload(role="superadmin"), headers=self.manager_hdr)

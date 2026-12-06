@@ -30,3 +30,10 @@ class ActivityLogUser(BaseModel):
     username: str | None = None
     email: str | None = None
     role: str
+
+
+class AuditLogPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[ActivityLogResponse]

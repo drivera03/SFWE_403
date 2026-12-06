@@ -1,4 +1,4 @@
-const roles = ["Lab Manager", "Specimen Collector", "Lab Technician", "Pathologist", "Billing", "Physician"];
+const roles = ["Lab Manager", "Specimen Collector", "Lab Technician", "Pathologist", "Billing", "Physician", "Patient"];
 
 export default function Roles() {
   return (

@@ -5,8 +5,6 @@ import { BeakerIcon } from './Icons';
 import { getLowStock, getExpiring } from '../services/inventory';
 import { canUploadMachineResults } from '../services/machineResultUploads';
 import InventoryNotificationModal from './InventoryNotificationModal';
-import PortalNavbar from './PortalNavbar';
-import { isExternalRole } from '../utils/roles';
 import { canCheckout } from '../utils/pricing';
 import { CriticalAlertsSection } from './CriticalNotifications';
 import { useCriticalNotifications } from '../hooks/useCriticalNotifications';
@@ -30,6 +28,11 @@ export default function Navbar() {
 
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
+  const isBilling = role === 'billing';
+  const isPatient = role === 'patient';
+  const isProvider = role === 'physician';
+  // External users see only their own view and can't switch roles.
+  const isExternal = isPatient || isProvider;
   const isCashier = canCheckout(role);
   const hasInventoryAccess = [
     'lab_manager',
@@ -118,6 +121,7 @@ export default function Navbar() {
     { id: 'specimen_collector', label: 'Specimen Collector' },
     { id: 'technician', label: 'Technician' },
     { id: 'pathologist', label: 'Pathologist' },
+    { id: 'billing', label: 'Billing' },
     { id: 'cashier', label: 'Cashier' },
   ];
 
@@ -161,10 +165,8 @@ export default function Navbar() {
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isReportsActive = location.pathname.startsWith('/reports') || location.pathname === '/audit-trail';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
-
-  // Patient and provider accounts get a navbar without lab links or the role switcher.
-  if (isAuthenticated && isExternalRole(role)) return <PortalNavbar />;
 
   return (
     <>
@@ -218,6 +220,36 @@ export default function Navbar() {
                   <Link to="/#how" className="nav-link" style={{ padding: '5px 8px', fontSize: '0.85rem' }}>How it works</Link>
                   <Link to="/#roles" className="nav-link" style={{ padding: '5px 8px', fontSize: '0.85rem' }}>Roles</Link>
                 </>
+              ) : isPatient ? (
+                <Link
+                  to="/portal"
+                  className="nav-link"
+                  style={{
+                    padding: '5px 8px',
+                    fontSize: '0.84rem',
+                    ...(location.pathname.startsWith('/portal')
+                      ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                      : {}),
+                  }}
+                  id="nav-portal-link"
+                >
+                  My Results
+                </Link>
+              ) : isProvider ? (
+                <Link
+                  to="/provider"
+                  className="nav-link"
+                  style={{
+                    padding: '5px 8px',
+                    fontSize: '0.84rem',
+                    ...(location.pathname.startsWith('/provider')
+                      ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                      : {}),
+                  }}
+                  id="nav-provider-link"
+                >
+                  Ordered Tests
+                </Link>
               ) : (
                 <>
                   <Link
@@ -376,6 +408,23 @@ export default function Navbar() {
                     </Link>
                   )}
 
+                  {(isManager || isBilling) && (
+                    <Link
+                      to={isManager ? '/reports' : '/reports/financial'}
+                      className="nav-link"
+                      aria-current={isReportsActive ? 'page' : undefined}
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isReportsActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                    >
+                      Reports
+                    </Link>
+                  )}
+
                   {isManager && (
                     <Link
                       to="/activity-logs"
@@ -455,8 +504,8 @@ export default function Navbar() {
               </button>
             )}
 
-            {/* Persona role switcher for testing */}
-            {isAuthenticated && (
+            {/* Persona role switcher for testing (staff only; patients and physicians can't switch roles) */}
+            {isAuthenticated && !isExternal && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                 <span
                   style={{

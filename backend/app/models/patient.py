@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from typing import List
 
-from sqlalchemy import String, Date, DateTime, ForeignKey, func
+from sqlalchemy import String, Date, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -27,13 +27,6 @@ class Patient(Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     insurance_provider: Mapped[str | None] = mapped_column(String(100), nullable=True)
     policy_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-
-    # Login account for this patient (role "patient"). The patient portal only
-    # ever shows the record linked to the signed-in account. Null when the
-    # patient has no CLMS login.
-    user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), unique=True, index=True, nullable=True
-    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

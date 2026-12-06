@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import { useAuth } from "../hooks/useAuth";
-import { homePathFor } from "../utils/roles";
+import { homePathForRole } from "../utils/roleHome";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -24,7 +24,7 @@ export default function Login() {
       const destination = from?.pathname?.startsWith("/") &&
         !from.pathname.startsWith("//") && from.pathname !== "/login"
         ? { pathname: from.pathname, search: from.search, hash: from.hash }
-        : homePathFor(me?.role);
+        : homePathForRole(me?.role);
       navigate(destination, { replace: true });
     } catch (err) {
       setError(err.message);

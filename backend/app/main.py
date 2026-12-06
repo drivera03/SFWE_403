@@ -10,21 +10,24 @@ from app.routers import (
     auth,
     patients,
     tests,
-    providers,
-    patient_portal,
     inventory,
     maintenance,
     activity_logs,
+    audit_log,
     purchases,
     notifications,
     machine_results,
     machine_results_staging,
     reports,
+    results,
+    portal,
+    provider,
     integrations,
 )
 
 def ensure_schema_columns():
     user_columns = [
+        ("patient_id", "INTEGER REFERENCES patients(id) ON DELETE SET NULL"),
         ("username", "VARCHAR(100)"),
         ("email", "VARCHAR(255)"),
         ("password_hash", "VARCHAR(255)"),
@@ -33,6 +36,7 @@ def ensure_schema_columns():
         ("failed_attempts", "INTEGER DEFAULT 0"),
         ("failed_login_attempts", "INTEGER DEFAULT 0"),
         ("locked_until", "TIMESTAMP WITH TIME ZONE"),
+        ("physician_id", "INTEGER REFERENCES physicians(id)"),
     ]
     patient_columns = [
         ("name", "VARCHAR(200)"),
@@ -46,18 +50,17 @@ def ensure_schema_columns():
         ("email", "VARCHAR(255)"),
         ("insurance_provider", "VARCHAR(200)"),
         ("policy_number", "VARCHAR(100)"),
-        ("user_id", "INTEGER REFERENCES users(id)"),
     ]
     test_columns = [
+        ("portal_available", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("delivered_at", "TIMESTAMP WITH TIME ZONE"),
+        ("delivered_by_id", "INTEGER"),
+        ("delivery_email_status", "VARCHAR(30)"),
         ("is_critical", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ("barcode", "VARCHAR(100)"),
         ("barcode_printed", "BOOLEAN DEFAULT FALSE"),
         ("barcode_printed_at", "TIMESTAMP WITH TIME ZONE"),
         ("barcode_printed_by_id", "INTEGER"),
-    ]
-
-    physician_columns = [
-        ("user_id", "INTEGER REFERENCES users(id)"),
     ]
 
     purchase_columns = [
@@ -80,6 +83,14 @@ def ensure_schema_columns():
                 except Exception:
                     conn.rollback()
 
+        # ADD COLUMN doesn't create the indexes the model declares for these columns.
+        for col_name in ("patient_id", "physician_id"):
+            try:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_users_{col_name} ON users ({col_name});"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+
         for col_name, col_type in patient_columns:
             try:
                 conn.execute(text(f"ALTER TABLE patients ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
@@ -92,6 +103,22 @@ def ensure_schema_columns():
                 except Exception:
                     conn.rollback()
 
+        # Legacy Postgres schemas made older patient fields NOT NULL; drop those constraints
+        # to match models/patient.py (nullable=True) and seed_demo_patient_portal/provider.
+        for nullable_col in ("name", "dob", "address", "phone", "email", "insurance_provider", "policy_number"):
+            try:
+                conn.execute(text(f"ALTER TABLE patients ALTER COLUMN {nullable_col} DROP NOT NULL;"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+
+        for ts_col in ("created_at", "updated_at"):
+            try:
+                conn.execute(text(f"ALTER TABLE patients ALTER COLUMN {ts_col} SET DEFAULT NOW();"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+
         for col_name, col_type in test_columns:
             try:
                 conn.execute(text(f"ALTER TABLE tests ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
@@ -103,27 +130,6 @@ def ensure_schema_columns():
                     conn.commit()
                 except Exception:
                     conn.rollback()
-
-        for col_name, col_type in physician_columns:
-            try:
-                conn.execute(text(f"ALTER TABLE physicians ADD COLUMN IF NOT EXISTS {col_name} {col_type};"))
-                conn.commit()
-            except Exception:
-                try:
-                    conn.rollback()
-                    conn.execute(text(f"ALTER TABLE physicians ADD COLUMN {col_name} {col_type};"))
-                    conn.commit()
-                except Exception:
-                    conn.rollback()
-        for index_sql in (
-            "CREATE UNIQUE INDEX IF NOT EXISTS ix_physicians_user_id ON physicians (user_id);",
-            "CREATE UNIQUE INDEX IF NOT EXISTS ix_patients_user_id ON patients (user_id);",
-        ):
-            try:
-                conn.execute(text(index_sql))
-                conn.commit()
-            except Exception:
-                conn.rollback()
 
         for col_name, col_type in purchase_columns:
             try:
@@ -180,8 +186,6 @@ def db_check():
 app.include_router(auth.router)
 app.include_router(patients.router)
 app.include_router(tests.router)
-app.include_router(providers.router)
-app.include_router(patient_portal.router)
 app.include_router(inventory.router)
 app.include_router(maintenance.router)
 app.include_router(activity_logs.router)
@@ -191,4 +195,8 @@ app.include_router(machine_results.router)
 
 app.include_router(machine_results_staging.router)
 app.include_router(reports.router)
+app.include_router(audit_log.router)
+app.include_router(results.router)
+app.include_router(portal.router)
+app.include_router(provider.router)
 app.include_router(integrations.router)

@@ -44,12 +44,6 @@ class Physician(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
-    # Login account for this physician (role "physician"), used to scope the
-    # provider portal to the physician's own patients. Null for physicians
-    # who only appear as ordering doctors and have no CLMS account.
-    user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), unique=True, index=True, nullable=True
-    )
 
     tests: Mapped[list["Test"]] = relationship(back_populates="physician")
 
@@ -121,6 +115,12 @@ class Test(Base):
     is_critical: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
+
+    # Publication metadata; email remains a stub until a transport is configured.
+    portal_available: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivered_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    delivery_email_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
     # Health insurance and billing
     insurance_provider: Mapped[str | None] = mapped_column(String(200))

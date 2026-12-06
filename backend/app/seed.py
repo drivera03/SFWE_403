@@ -4,7 +4,7 @@ from app.database import SessionLocal
 from app.models.inventory import InventoryItem
 from app.models.maintenance import MaintenanceLog
 from app.models.patient import Patient
-from app.models.tests import Instrument, Physician
+from app.models.tests import Instrument, Physician, ResultStatus, SampleType, Test
 from app.models.user import User
 from app.security import password_hash
 
@@ -18,20 +18,7 @@ DEMO_USERS = [
     ("cashier@example.com", "cashier", "changeme123"),
     ("pathologist@example.com", "pathologist", "changeme123"),
     ("billing@example.com", "billing", "changeme123"),
-    ("physician@example.com", "physician", "changeme123"),
-    ("patient@example.com", "patient", "changeme123"),
 ]
-
-# Demo provider login -> the physician record it views tests for.
-DEMO_PHYSICIAN_ACCOUNTS = {
-    "physician@example.com": "Dr. Gregory House",
-}
-
-# Demo patient login -> the patient record it may view (created if missing).
-DEMO_PATIENT_ACCOUNT = ("patient@example.com", {
-    "first_name": "Jordan", "last_name": "Demo", "date_of_birth": date(1990, 4, 12),
-    "email": "patient@example.com",
-})
 
 DEMO_PHYSICIANS = [
     "Dr. Gregory House",
@@ -60,18 +47,6 @@ def seed_demo_users() -> None:
         for p_name in DEMO_PHYSICIANS:
             if not db.query(Physician).filter(Physician.name == p_name).first():
                 db.add(Physician(name=p_name))
-
-        db.flush()
-        for email, p_name in DEMO_PHYSICIAN_ACCOUNTS.items():
-            account = db.query(User).filter(User.email == email).first()
-            physician = db.query(Physician).filter(Physician.name == p_name).first()
-            if account and physician and physician.user_id is None:
-                physician.user_id = account.id
-
-        patient_email, patient_fields = DEMO_PATIENT_ACCOUNT
-        account = db.query(User).filter(User.email == patient_email).first()
-        if account and not db.query(Patient).filter(Patient.user_id == account.id).first():
-            db.add(Patient(**patient_fields, user_id=account.id))
 
         for inst_name in DEMO_INSTRUMENTS:
             if not db.query(Instrument).filter(Instrument.name == inst_name).first():
@@ -194,8 +169,159 @@ def seed_demo_users() -> None:
                 ),
             ])
 
+        seed_demo_patient_portal(db, now)
+        seed_demo_provider(db, now)
+
         db.commit()
 
 
     finally:
         db.close()
+
+
+# TEMPORARY: demo patient portal account and results for development.
+DEMO_PATIENT_EMAIL = "patient@example.com"
+DEMO_PATIENT_PASSWORD = "changeme123"
+
+
+def seed_demo_patient_portal(db, now: datetime) -> None:
+    """Create a demo patient, a linked patient login, and a few of their results.
+
+    Each step is checked on its own, so a partly seeded database is completed
+    on the next startup.
+    """
+    user = db.query(User).filter(User.email == DEMO_PATIENT_EMAIL).first()
+    patient = db.get(Patient, user.patient_id) if user and user.patient_id else None
+
+    if patient is None:
+        patient = Patient(
+            first_name="Ana",
+            last_name="Lopez",
+            date_of_birth=date(1990, 4, 12),
+            sex="F",
+            email=DEMO_PATIENT_EMAIL,
+            phone="520-555-0100",
+        )
+        db.add(patient)
+        db.flush()
+
+    if user is None:
+        db.add(User(
+            username="patient",
+            email=DEMO_PATIENT_EMAIL,
+            role="patient",
+            patient_id=patient.id,
+            password_hash=password_hash.hash(DEMO_PATIENT_PASSWORD),
+        ))
+    elif user.patient_id != patient.id:
+        user.patient_id = patient.id
+
+    if db.query(Test).filter(Test.patient_id == patient.id).first():
+        return
+
+    collector = db.query(User).filter(User.role == "specimen_collector").first()
+    physician = db.query(Physician).order_by(Physician.id).first()
+    if collector is None or physician is None:
+        return
+
+    def make_test(n, days_ago, name, value, units, low, high, status=ResultStatus.VALIDATED, sample=SampleType.BLOOD):
+        collected = now - timedelta(days=days_ago)
+        has_result = status != ResultStatus.PENDING
+        return Test(
+            report_id=f"DEMO-RPT-{patient.id}-{n}",
+            sample_id=f"DEMO-SMP-{patient.id}-{n}",
+            patient_id=patient.id,
+            physician_id=physician.id,
+            sample_type=sample,
+            collection_datetime=collected,
+            collected_by_id=collector.id,
+            test_name=name,
+            result_numeric=value if has_result else None,
+            units=units,
+            reference_range_low=low,
+            reference_range_high=high,
+            status=status,
+            results_received_datetime=collected + timedelta(hours=6) if has_result else None,
+        )
+
+    db.add_all([
+        make_test(1, 180, "Glucose", 92, "mg/dL", 70, 99),
+        make_test(2, 120, "Glucose", 104, "mg/dL", 70, 99),
+        make_test(3, 60, "Glucose", 97, "mg/dL", 70, 99),
+        make_test(4, 14, "Glucose", 110, "mg/dL", 70, 99),
+        make_test(5, 60, "Hemoglobin", 13.1, "g/dL", 12.0, 15.5),
+        make_test(6, 14, "Potassium", 3.2, "mmol/L", 3.5, 5.1),
+        make_test(7, 2, "TSH", 2.4, "mIU/L", 0.4, 4.0, status=ResultStatus.COMPLETED),
+        make_test(8, 1, "Hemoglobin A1c", None, "%", 4.0, 5.6, status=ResultStatus.PENDING),
+    ])
+
+
+# TEMPORARY: demo provider (ordering physician) account for development.
+DEMO_PROVIDER_EMAIL = "physician@example.com"
+DEMO_PROVIDER_PASSWORD = "changeme123"
+
+
+def seed_demo_provider(db, now: datetime) -> None:
+    """Link a demo physician login to the physician who ordered the demo
+    patient's tests, and give that physician a second patient with a critical
+    and a preliminary result. Each step is checked on its own.
+    """
+    physician = db.query(Physician).order_by(Physician.id).first()
+    collector = db.query(User).filter(User.role == "specimen_collector").first()
+    if physician is None:
+        return
+
+    user = db.query(User).filter(User.email == DEMO_PROVIDER_EMAIL).first()
+    if user is None:
+        db.add(User(
+            username="physician",
+            email=DEMO_PROVIDER_EMAIL,
+            role="physician",
+            physician_id=physician.id,
+            password_hash=password_hash.hash(DEMO_PROVIDER_PASSWORD),
+        ))
+    elif user.physician_id is None:
+        user.physician_id = physician.id
+
+    if collector is None or db.query(Test).filter(Test.report_id.like("DEMO-PRV-%")).first():
+        return
+
+    patient = Patient(
+        first_name="Marcus",
+        last_name="Reyes",
+        date_of_birth=date(1961, 9, 3),
+        sex="M",
+        phone="520-555-0142",
+    )
+    db.add(patient)
+    db.flush()
+
+    def make_test(n, days_ago, name, value, units, low, high, status=ResultStatus.VALIDATED, critical=False):
+        collected = now - timedelta(days=days_ago)
+        has_result = status != ResultStatus.PENDING
+        return Test(
+            report_id=f"DEMO-PRV-{patient.id}-{n}",
+            sample_id=f"DEMO-PRV-SMP-{patient.id}-{n}",
+            patient_id=patient.id,
+            physician_id=physician.id,
+            sample_type=SampleType.BLOOD,
+            collection_datetime=collected,
+            collected_by_id=collector.id,
+            test_name=name,
+            result_numeric=value if has_result else None,
+            units=units,
+            reference_range_low=low,
+            reference_range_high=high,
+            status=status,
+            is_critical=critical,
+            results_received_datetime=collected + timedelta(hours=4) if has_result else None,
+        )
+
+    db.add_all([
+        make_test(1, 90, "Potassium", 4.6, "mmol/L", 3.5, 5.1),
+        make_test(2, 30, "Potassium", 5.4, "mmol/L", 3.5, 5.1),
+        make_test(3, 1, "Potassium", 6.8, "mmol/L", 3.5, 5.1, critical=True),
+        make_test(4, 30, "Creatinine", 1.9, "mg/dL", 0.7, 1.3),
+        make_test(5, 1, "Creatinine", 2.3, "mg/dL", 0.7, 1.3, status=ResultStatus.COMPLETED),
+        make_test(6, 0, "Hemoglobin A1c", None, "%", 4.0, 5.6, status=ResultStatus.PENDING),
+    ])

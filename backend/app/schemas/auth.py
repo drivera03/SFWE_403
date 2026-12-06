@@ -25,11 +25,13 @@ class SwitchRoleRequest(BaseModel):
 class RegisterRequest(BaseModel):
     username: str | None = None
     email: str | None = None
-    password: str
-    role: str = "technician"
-    # Required for patient and physician accounts: the record the account may see.
-    patient_id: int | None = None
-    physician_id: int | None = None
+    password: str = Field(min_length=8)
+    # Required: lab managers must choose the role explicitly.
+    role: str
+    # Required when role is "patient": links the account to its patient record.
+    patient_id: int | None = Field(None, gt=0, description="Manager-assigned patient record for a patient account")
+    # Required when role is "physician": links the account to its physician record.
+    physician_id: int | None = Field(None, gt=0)
 
     @field_validator("username")
     @classmethod
@@ -43,8 +45,9 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, v: str) -> str:
-        if not v or len(v) < 1:
-            raise ValueError("Password cannot be empty")
+        # bcrypt only accepts up to 72 bytes; longer passwords would fail on hashing.
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 bytes")
         return v
 
     @field_validator("role")
@@ -56,19 +59,11 @@ class RegisterRequest(BaseModel):
         return cleaned
 
     @model_validator(mode="after")
-    def check_record_link(self):
-        if self.role == "patient":
-            if self.patient_id is None:
-                raise ValueError("patient_id is required for a patient account")
-            if self.physician_id is not None:
-                raise ValueError("A patient account cannot be linked to a physician")
-        elif self.role == "physician":
-            if self.physician_id is None:
-                raise ValueError("physician_id is required for a physician account")
-            if self.patient_id is not None:
-                raise ValueError("A physician account cannot be linked to a patient")
-        elif self.patient_id is not None or self.physician_id is not None:
-            raise ValueError("Only patient and physician accounts are linked to a record")
+    def patient_requires_record(self):
+        if self.role == "patient" and self.patient_id is None:
+            raise ValueError("patient_id is required for patient accounts")
+        if self.role == "physician" and self.physician_id is None:
+            raise ValueError("physician_id is required for physician accounts")
         return self
 
 
@@ -111,6 +106,8 @@ class UserResponse(BaseModel):
     role: str
     is_locked: bool = False
     failed_attempts: int = 0
+    patient_id: int | None = None
+    physician_id: int | None = None
 
     class Config:
         from_attributes = True
