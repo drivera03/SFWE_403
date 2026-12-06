@@ -1,7 +1,8 @@
 import { api } from './api';
 
-// Provider (ordering physician) test view. The backend returns only tests the
-// signed-in physician ordered. Values are shown once a result is in
+// Provider (physician) test view. The backend returns every test for the
+// signed-in physician's patients (patients they have ordered at least one test
+// for), including tests other physicians ordered (ordered_by_me = false). Values are shown once a result is in
 // ("preliminary") and marked "final" after pathologist validation.
 export const getProviderProfile = async () => {
   const res = await api.get('/provider/me');

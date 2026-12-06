@@ -83,7 +83,7 @@ export default function ProviderDashboard() {
         setError('');
       })
       .catch((err) => {
-        if (!ignore) setError(apiErrorMessage(err, 'Unable to load ordered tests.'));
+        if (!ignore) setError(apiErrorMessage(err, "Unable to load your patients' tests."));
       })
       .finally(() => {
         if (!ignore) setLoading(false);
@@ -160,7 +160,7 @@ export default function ProviderDashboard() {
       <div className="page-container">
         <div className="loading-card">
           <div className="spinner-large" />
-          <p className="loading-text">Loading ordered tests...</p>
+          <p className="loading-text">Loading your patients&apos; tests...</p>
         </div>
       </div>
     );
@@ -194,7 +194,7 @@ export default function ProviderDashboard() {
       <div className="detail-header-card portal-header">
         <div className="header-meta">
           <div className="header-text-block">
-            <p className="portal-eyebrow">Ordered Tests</p>
+            <p className="portal-eyebrow">My Patients&apos; Tests</p>
             <h1 className="patient-full-name">{profile?.name}</h1>
             <p className="patient-sub-meta">
               {selectedPatient
@@ -333,8 +333,11 @@ export default function ProviderDashboard() {
           <div className="table-card portal-table-card">
             {tests.length === 0 ? (
               <div className="portal-empty">
-                <h3>No ordered tests</h3>
-                <p>Tests you order will appear here once the laboratory receives the sample.</p>
+                <h3>No tests yet</h3>
+                <p>
+                  Once you order a test for a patient, it appears here once the lab receives the
+                  sample, along with that patient&apos;s other tests.
+                </p>
               </div>
             ) : filtered.length === 0 ? (
               <div className="portal-empty">
@@ -348,7 +351,7 @@ export default function ProviderDashboard() {
             ) : (
               <table className="portal-table">
                 <caption className="portal-sr-only">
-                  Ordered tests, {filtered.length} shown{hasFilters ? ' (filtered)' : ''}
+                  Tests for your patients, {filtered.length} shown{hasFilters ? ' (filtered)' : ''}
                 </caption>
                 <thead>
                   <tr>
@@ -375,6 +378,11 @@ export default function ProviderDashboard() {
                           {t.test_name}
                         </Link>
                         <div className="portal-muted provider-report-id">{t.report_id}</div>
+                        {!t.ordered_by_me && (
+                          <div className="portal-muted provider-ordered-by">
+                            Ordered by {t.physician_name || 'another physician'}
+                          </div>
+                        )}
                       </td>
                       <td className="portal-value">{formatResultValue(t) ?? <span className="portal-muted">—</span>}</td>
                       <td>{formatReferenceRange(t)}</td>

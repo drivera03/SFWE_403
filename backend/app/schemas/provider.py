@@ -1,4 +1,4 @@
-"""Healthcare-provider views of lab data: the tests a physician ordered."""
+"""Healthcare-provider views of lab data: all tests for a physician's patients."""
 from datetime import date, datetime
 from typing import Literal
 
@@ -53,6 +53,8 @@ class ProviderTest(BaseModel):
 
     patient: ProviderPatientSummary
     physician_name: str | None = None
+    # False when another physician ordered this test for one of my patients.
+    ordered_by_me: bool = True
     instrument_name: str | None = None
 
     result_numeric: float | None = None

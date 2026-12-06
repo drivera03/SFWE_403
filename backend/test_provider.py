@@ -94,22 +94,38 @@ class TestProviderView(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
         self.assertEqual(body["name"], "Dr. House")
-        self.assertEqual(body["total_tests"], 4)
-        self.assertEqual(body["final_count"], 2)
+        # Counts cover every test for House's patients, including Wilson's order for Ana.
+        self.assertEqual(body["total_tests"], 5)
+        self.assertEqual(body["final_count"], 3)
         self.assertEqual(body["preliminary_count"], 1)
         self.assertEqual(body["pending_count"], 1)
-        self.assertEqual(body["abnormal_count"], 2)  # 120 and 600 are high
+        self.assertEqual(body["abnormal_count"], 2)  # 120 and 600 are high; Wilson's 91 is normal
         self.assertEqual(body["critical_count"], 1)
         self.assertEqual(body["patient_count"], 2)
 
-    def test_lists_only_ordered_tests(self):
+    def test_lists_all_tests_for_my_patients(self):
         ids = set(self.rows_by_id())
-        expected = {self.ids[k] for k in ("final_high", "final_normal", "preliminary", "pending")}
+        expected = {self.ids[k] for k in (
+            "final_high", "final_normal", "preliminary", "pending", "other_physician_same_patient",
+        )}
         self.assertEqual(ids, expected)
+        # Cy has never had a test ordered by House, so Cy's tests stay hidden.
+        self.assertNotIn(self.ids["other_physician"], ids)
 
-    def test_filter_by_patient_excludes_other_physicians_orders(self):
+    def test_filter_by_patient_includes_other_physicians_orders(self):
         ids = set(self.rows_by_id(patient_id=self.ana_id))
-        self.assertEqual(ids, {self.ids["final_high"], self.ids["final_normal"]})
+        self.assertEqual(ids, {self.ids["final_high"], self.ids["final_normal"],
+                               self.ids["other_physician_same_patient"]})
+
+    def test_filter_by_someone_elses_patient_is_empty(self):
+        self.assertEqual(self.rows_by_id(patient_id=self.cy_id), {})
+
+    def test_ordered_by_me_flag(self):
+        rows = self.rows_by_id()
+        self.assertTrue(rows[self.ids["final_high"]]["ordered_by_me"])
+        wilson_order = rows[self.ids["other_physician_same_patient"]]
+        self.assertFalse(wilson_order["ordered_by_me"])
+        self.assertEqual(wilson_order["physician_name"], "Dr. Wilson")
 
     def test_report_status_and_release(self):
         rows = self.rows_by_id()
@@ -144,7 +160,7 @@ class TestProviderView(unittest.TestCase):
         # Patient with a critical result is listed first.
         self.assertEqual(rows[0]["id"], self.bob_id)
         ana = next(p for p in rows if p["id"] == self.ana_id)
-        self.assertEqual(ana["test_count"], 2)  # Wilson's order for Ana is not counted
+        self.assertEqual(ana["test_count"], 3)  # includes Wilson's order for Ana
         self.assertEqual(ana["abnormal_count"], 1)
 
     def test_detail_own_order(self):
@@ -152,10 +168,14 @@ class TestProviderView(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["physician_name"], "Dr. House")
 
-    def test_other_physicians_test_is_not_found(self):
-        for key in ("other_physician", "other_physician_same_patient"):
-            r = self.client.get(f"/provider/tests/{self.ids[key]}")
-            self.assertEqual(r.status_code, 404)
+    def test_other_physicians_order_for_my_patient(self):
+        r = self.client.get(f"/provider/tests/{self.ids['other_physician_same_patient']}")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertFalse(r.json()["ordered_by_me"])
+
+    def test_test_for_someone_elses_patient_is_not_found(self):
+        r = self.client.get(f"/provider/tests/{self.ids['other_physician']}")
+        self.assertEqual(r.status_code, 404)
 
     def test_staff_and_patient_roles_forbidden(self):
         for role in ("technician", "lab_manager", "patient"):

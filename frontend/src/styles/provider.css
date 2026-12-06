@@ -162,6 +162,11 @@
   font-size: 0.72rem;
 }
 
+.provider-ordered-by {
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
 .provider-stat-critical .portal-stat-value {
   color: var(--danger);
 }
