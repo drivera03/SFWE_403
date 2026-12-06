@@ -40,7 +40,7 @@ export default function ProviderTestDetail() {
       .then(async (data) => {
         if (ignore) return;
         setTest(data);
-        // Same test for the same patient, ordered by this physician. A failure
+        // Same test for the same patient, from any ordering physician. A failure
         // here only hides the history section.
         const related = await getProviderTests(data.patient.id).catch(() => []);
         if (!ignore) setHistory(related.filter((t) => t.test_name === data.test_name));
@@ -67,7 +67,7 @@ export default function ProviderTestDetail() {
 
   const breadcrumb = (
     <div className="breadcrumb-bar portal-no-print">
-      <Link to="/provider" className="breadcrumb-link">Ordered Tests</Link>
+      <Link to="/provider" className="breadcrumb-link">My Patients&apos; Tests</Link>
       {test && (
         <>
           <span className="breadcrumb-separator">/</span>
@@ -97,9 +97,9 @@ export default function ProviderTestDetail() {
         <div className="error-card">
           <h2 className="error-title">{notFound ? 'Test not found' : 'Unable to Load Test'}</h2>
           <p className="error-desc">
-            {notFound ? 'This test does not exist or was not ordered by you.' : error}
+            {notFound ? 'This test does not exist or is not for one of your patients.' : error}
           </p>
-          <Link to="/provider" className="btn btn-primary">Back to ordered tests</Link>
+          <Link to="/provider" className="btn btn-primary">Back to my patients&apos; tests</Link>
         </div>
       </div>
     );
@@ -164,7 +164,7 @@ export default function ProviderTestDetail() {
           </div>
           <div>
             <dt>Ordering physician</dt>
-            <dd>{test.physician_name || '—'}</dd>
+            <dd>{test.physician_name || '—'}{test.ordered_by_me && ' (you)'}</dd>
           </div>
           <div>
             <dt>Sample</dt>

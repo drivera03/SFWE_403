@@ -1,4 +1,9 @@
-"""Provider (ordering physician) test view: a physician sees only the tests they ordered.
+"""Provider (physician) test view: a physician sees all tests for their patients.
+
+A physician's patients are the patients they have ordered at least one test
+for. For those patients the physician sees every test, including tests another
+physician ordered (marked with ordered_by_me = false), so they have the full lab
+history. Tests for any other patient are never returned.
 
 Physicians are external users (ConOps 6.1.3) and are kept out of the staff
 /tests and /patients APIs. Unlike the patient portal, an ordering physician
@@ -58,7 +63,7 @@ def patient_summary(patient: Patient | None, patient_id: int) -> ProviderPatient
     )
 
 
-def to_provider_test(test: Test) -> ProviderTest:
+def to_provider_test(test: Test, physician: Physician) -> ProviderTest:
     report_status = REPORT_STATUS.get(test.status, "pending")
     released = report_status != "pending"
     low = as_float(test.reference_range_low)
@@ -78,6 +83,7 @@ def to_provider_test(test: Test) -> ProviderTest:
         released=released,
         patient=patient_summary(test.patient, test.patient_id),
         physician_name=test.physician.name if test.physician else None,
+        ordered_by_me=test.physician_id == physician.id,
         instrument_name=test.instrument.name if test.instrument else None,
         result_numeric=value,
         result_text=test.result_text if released else None,
@@ -91,7 +97,18 @@ def to_provider_test(test: Test) -> ProviderTest:
     )
 
 
-def ordered_tests(db: Session, physician: Physician):
+def my_patient_ids(db: Session, physician: Physician):
+    """Subquery: IDs of patients this physician has ordered at least one test for."""
+    return (
+        db.query(Test.patient_id)
+        .filter(Test.physician_id == physician.id)
+        .distinct()
+        .scalar_subquery()
+    )
+
+
+def patient_tests(db: Session, physician: Physician):
+    """Every test, from any ordering physician, for this physician's patients."""
     return (
         db.query(Test)
         .options(
@@ -99,7 +116,7 @@ def ordered_tests(db: Session, physician: Physician):
             selectinload(Test.physician),
             selectinload(Test.instrument),
         )
-        .filter(Test.physician_id == physician.id)
+        .filter(Test.patient_id.in_(my_patient_ids(db, physician)))
     )
 
 
@@ -109,7 +126,7 @@ def is_abnormal(t: ProviderTest) -> bool:
 
 @router.get("/me", response_model=ProviderProfile)
 def provider_profile(physician: Physician = Depends(get_linked_physician), db: Session = Depends(get_db)):
-    tests = [to_provider_test(t) for t in ordered_tests(db, physician).all()]
+    tests = [to_provider_test(t, physician) for t in patient_tests(db, physician).all()]
     return ProviderProfile(
         id=physician.id,
         name=physician.name,
@@ -125,10 +142,10 @@ def provider_profile(physician: Physician = Depends(get_linked_physician), db: S
 
 @router.get("/patients", response_model=list[ProviderPatient])
 def provider_patients(physician: Physician = Depends(get_linked_physician), db: Session = Depends(get_db)):
-    """Patients with at least one test ordered by this physician."""
+    """Patients with at least one test ordered by this physician, with counts over all their tests."""
     by_patient: dict[int, list[ProviderTest]] = defaultdict(list)
-    for t in ordered_tests(db, physician).all():
-        pt = to_provider_test(t)
+    for t in patient_tests(db, physician).all():
+        pt = to_provider_test(t, physician)
         by_patient[pt.patient.id].append(pt)
 
     rows = [
@@ -153,17 +170,17 @@ def provider_tests(
     physician: Physician = Depends(get_linked_physician),
     db: Session = Depends(get_db),
 ):
-    query = ordered_tests(db, physician)
+    query = patient_tests(db, physician)
     if patient_id is not None:
         query = query.filter(Test.patient_id == patient_id)
     tests = query.order_by(Test.collection_datetime.desc(), Test.id.desc()).all()
-    return [to_provider_test(t) for t in tests]
+    return [to_provider_test(t, physician) for t in tests]
 
 
 @router.get("/tests/{test_id}", response_model=ProviderTest)
 def provider_test(test_id: int, physician: Physician = Depends(get_linked_physician), db: Session = Depends(get_db)):
-    # A test ordered by another physician is reported as not found.
-    test = ordered_tests(db, physician).filter(Test.id == test_id).first()
+    # A test for someone who is not this physician's patient is reported as not found.
+    test = patient_tests(db, physician).filter(Test.id == test_id).first()
     if test is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Test not found")
-    return to_provider_test(test)
+    return to_provider_test(test, physician)

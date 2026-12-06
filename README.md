@@ -226,17 +226,17 @@ are hidden (`released: false`). Released results include a `flag` of `low`,
 ## Provider (ordering physician) view
 
 Sign in as `physician@example.com` to see `/provider`: a summary of the
-physician's ordered tests, a patient list (patients with critical results first),
+physician's patients' tests, a patient list (patients with critical results first),
 and a detail page per test at `/provider/tests/:testId`.
 
 API (role `physician`; the account must have a linked `physician_id`):
 
 | Endpoint | Returns |
 | -------- | ------- |
-| `GET /provider/me` | Physician profile with final/preliminary/pending counts |
-| `GET /provider/patients` | Patients with at least one test this physician ordered, with pending/abnormal/critical counts |
-| `GET /provider/tests?patient_id=` | This physician's ordered tests, newest first, optionally for one patient |
-| `GET /provider/tests/{test_id}` | One test; a test ordered by another physician returns 404 |
+| `GET /provider/me` | Physician profile with final/preliminary/pending counts across all their patients' tests |
+| `GET /provider/patients` | Patients with at least one test this physician ordered, with pending/abnormal/critical counts over all of each patient's tests |
+| `GET /provider/tests?patient_id=` | Every test for this physician's patients, including tests other physicians ordered (`ordered_by_me: false`), newest first, optionally for one patient |
+| `GET /provider/tests/{test_id}` | One test; a test for someone who is not this physician's patient returns 404 |
 
 Each test has a `report_status`: `final` (validated), `preliminary` (completed,
 not yet validated), or `pending` (no result). Unlike the patient portal,
