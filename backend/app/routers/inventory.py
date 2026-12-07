@@ -1,10 +1,10 @@
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session, selectinload
 
-from app.activity_hooks import INVENTORY_ORDERED, INVENTORY_REMOVED, log_inventory_change
+from app.activity_hooks import INVENTORY_ORDERED, INVENTORY_REMOVED, INVENTORY_USED, log_inventory_change
 from app.activity_logger import log_activity
 from app.database import get_db
 from app.inventory import TEST_SUPPLIES, get_test_supplies
@@ -18,6 +18,7 @@ from app.schemas.inventory import (
     AvailabilityResponse,
     InventoryItemResponse,
     InventoryReceiveRequest,
+    InventoryUseRequest,
     LotLookupResponse,
     SupplyCheck,
     SupplyOrderCreate,
@@ -245,6 +246,42 @@ def lot_lookup(number: str = Query(..., min_length=1), db: Session = Depends(get
         )
 
     return LotLookupResponse(items=items, tests=tests)
+
+
+@router.post("/{item_id}/use", response_model=InventoryItemResponse)
+def record_usage(
+    item_id: int,
+    body: InventoryUseRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(LAB_MANAGER)),
+):
+    """Record supplies used outside test intake, e.g. calibration or QC runs (ConOps 6.4.5).
+
+    Lab manager only. Stock can't go below zero; the use is logged with its reason.
+    """
+    item = db.get(InventoryItem, item_id)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Inventory item with ID {item_id} not found")
+    previous = item.quantity
+    if body.quantity > previous:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"Only {previous} of '{item.item_name}' in stock; cannot use {body.quantity}")
+    # Guarded update, as in test intake, so concurrent use can never go negative.
+    result = db.execute(
+        update(InventoryItem)
+        .where(InventoryItem.id == item_id, InventoryItem.quantity >= body.quantity)
+        .values(quantity=InventoryItem.quantity - body.quantity)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Inventory changed; refresh and try again")
+    db.refresh(item)
+    log_inventory_change(db, current_user.id, INVENTORY_USED, item, previous_quantity=previous,
+                         reason=body.reason, extra={"source": "manual"})
+    db.commit()
+    db.refresh(item)
+    return item
 
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

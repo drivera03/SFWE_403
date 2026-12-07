@@ -85,3 +85,10 @@ class SupplyOrderResponse(BaseModel):
     received_quantity: int | None = None
     inventory_item_id: int | None = None
     cancelled_at: datetime | None = None
+
+
+class InventoryUseRequest(BaseModel):
+    """Body for POST /inventory/{id}/use: supplies used outside test intake (ConOps 6.4.5)."""
+
+    quantity: int = Field(gt=0, le=100000)
+    reason: str = Field(min_length=1, max_length=500, description="e.g. calibration, QC run, spillage")

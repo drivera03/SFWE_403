@@ -6,6 +6,7 @@ import LotLookup from '../components/LotLookup';
 import InventoryRemovalForm from '../components/InventoryRemovalForm';
 import HL7ImportModal from '../components/HL7ImportModal';
 import SupplyOrders from '../components/SupplyOrders';
+import RecordUsageModal from '../components/RecordUsageModal';
 import { useAuth } from '../hooks/useAuth';
 import { getInventory, receiveSupplies, getLowStock, getExpiring } from '../services/inventory';
 import { getInstruments } from '../services/tests';
@@ -25,6 +26,7 @@ export default function Inventory() {
   const [isRemovalModalOpen, setIsRemovalModalOpen] = useState(false);
   const [itemToRemove, setItemToRemove] = useState(null);
   const [isHL7ModalOpen, setIsHL7ModalOpen] = useState(false);
+  const [usageItem, setUsageItem] = useState(null);
 
   const [isReceiveModalOpen, setIsReceiveModalOpen] = useState(false);
   const [receiveItem, setReceiveItem] = useState(null);
@@ -548,6 +550,27 @@ export default function Inventory() {
                               >
                                 + Receive
                               </button>
+                              {isManager && (
+                                <button
+                                  type="button"
+                                  onClick={() => setUsageItem(item)}
+                                  disabled={!item.quantity}
+                                  style={{
+                                    background: '#fef9c3',
+                                    border: '1px solid #fde047',
+                                    color: '#854d0e',
+                                    padding: '4px 10px',
+                                    borderRadius: '4px',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 600,
+                                    cursor: item.quantity ? 'pointer' : 'not-allowed',
+                                    marginRight: '6px',
+                                  }}
+                                  title="Record supplies used outside test intake (calibration, QC...)"
+                                >
+                                  − Use
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleOpenRemoval(item)}
@@ -886,6 +909,14 @@ export default function Inventory() {
               </form>
             </div>
           </div>
+        )}
+
+        {usageItem && (
+          <RecordUsageModal
+            item={usageItem}
+            onClose={() => setUsageItem(null)}
+            onRecorded={() => setRefreshKey((k) => k + 1)}
+          />
         )}
 
         {/* HL7 Analyzer Import Modal */}

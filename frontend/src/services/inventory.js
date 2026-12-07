@@ -44,3 +44,7 @@ export const receiveSupplyOrder = async (orderId, delivery) =>
   (await api.post(`/inventory/orders/${orderId}/receive`, delivery)).data;
 
 export const cancelSupplyOrder = async (orderId) => (await api.post(`/inventory/orders/${orderId}/cancel`)).data;
+
+// ConOps 6.4.5: lab manager records supplies used outside test intake.
+export const recordInventoryUse = async (itemId, quantity, reason) =>
+  (await api.post(`/inventory/${itemId}/use`, { quantity, reason })).data;

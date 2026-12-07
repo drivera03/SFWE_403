@@ -140,7 +140,7 @@ class Suite:
         self.reports_and_logging()
         self.portals()
         self.role_switching_and_signup()
-        self.not_implemented()
+        self.lab_info()
 
     # ---- 6.1.3 / 6.2.2 / 6.2.5 --------------------------------------------
     def auth_and_user_types(self):
@@ -474,6 +474,22 @@ class Suite:
                    len(logs) >= 1, "no log entry with the removal reason")
 
         self.supply_orders(name, item["id"])
+        self.record_usage(name, item["id"])
+
+    def record_usage(self, name, item_id):
+        body = {"quantity": 3, "reason": f"QC run {RUN}"}
+        for role in ("technician", "specimen_collector", "cashier"):
+            self.expect("6.4.5", f"{role} cannot record inventory usage",
+                        self.post(role, f"/inventory/{item_id}/use", json=body), 403)
+        before = next(i["quantity"] for i in self.get("lab_manager", "/inventory").json() if i["id"] == item_id)
+        res = self.post("lab_manager", f"/inventory/{item_id}/use", json=body)
+        self.check("6.4.5", "lab manager can update inventory when supplies are used",
+                   res.status_code == 200 and res.json()["quantity"] == before - 3, f"{res.status_code} {res.text[:200]}")
+        self.expect("6.4.5", "usage can't take stock below zero",
+                    self.post("lab_manager", f"/inventory/{item_id}/use",
+                              json={"quantity": before + 100, "reason": "too many"}), 409)
+        logged = self.get("lab_manager", "/activity-logs", params={"search": f"QC run {RUN}"}).json()
+        self.check("6.4.5", "the usage is logged with its reason", len(logged) >= 1, "no inventory_used entry")
 
     def supply_orders(self, name, item_id):
         order = {"item_name": name, "quantity": 30, "supplier": "E2E Supplies"}
@@ -647,12 +663,6 @@ class Suite:
                        info["name"].upper() in text and info["phone"] in text, text[:300])
         restore = {k: before.get(k) for k in info}
         self.call("lab_manager", "PUT", "/lab-info", json=restore)
-
-    def not_implemented(self):
-        self.lab_info()
-        self.gap("6.4.5", "lab manager can update inventory when supplies are used",
-                 "stock can only be added (receive), auto-deducted by test intake, or the item deleted")
-
 
 def main():
     ap = argparse.ArgumentParser()

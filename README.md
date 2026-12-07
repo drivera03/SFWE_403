@@ -251,6 +251,12 @@ stock and closes the order.
 | `POST /inventory/orders/{id}/receive` | lab staff | Book the delivery into stock (quantity defaults to the amount ordered) |
 | `POST /inventory/orders/{id}/cancel` | lab manager | Cancel an open order |
 
+**Recording usage (ConOps 6.4.5).** Test intake deducts supplies automatically.
+For supplies used any other way (calibration, QC runs, spillage), a lab manager
+uses **− Use** on the item's row, or `POST /inventory/{id}/use` with `quantity`
+and `reason`. Stock can't go below zero; each use is logged as `inventory_used`
+with the reason and the before/after quantities.
+
 ## Patient results portal
 
 Sign in as `patient@example.com` to see `/portal`: a list of the patient's own
