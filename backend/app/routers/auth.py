@@ -22,6 +22,7 @@ from app.schemas.auth import (
     ChangePasswordRequest,
 )
 from app.security import verify_password, create_access_token, password_hash, DUMMY_HASH
+from app.mailer import send_email
 from app.notifications import emit_lockout_notification
 from app.activity_logger import log_activity
 
@@ -84,12 +85,32 @@ def reset_failed_logins(db: Session, user: User) -> None:
     db.commit()
 
 
-def lock_account(db: Session, user: User, email: str | None = None) -> None:
+def lock_account(db: Session, user: User, email: str | None = None, failed_attempts: int | None = None) -> None:
+    """Lock the account and email every lab manager (ConOps 6.2.6)."""
     locked_until = now_utc() + timedelta(minutes=LOCKOUT_MINUTES)
     user.locked_until = locked_until
     user.is_locked = True
     db.commit()
-    emit_lockout_notification(user_id=user.id, email=email or user.email, locked_until=locked_until)
+    who = email or user.email or user.username
+    emit_lockout_notification(user_id=user.id, email=who, locked_until=locked_until)
+
+    managers = db.query(User).filter(User.role.in_((LAB_MANAGER, "manager")), User.email.isnot(None)).all()
+    recipients = [m.email for m in managers]
+    email_status = send_email(
+        recipients,
+        subject=f"CLMS account locked: {who}",
+        body=(
+            f"The CLMS account {who} (user ID {user.id}) was locked after "
+            f"{failed_attempts or MAX_FAILED_ATTEMPTS} failed sign-in attempts in a row.\n\n"
+            f"It unlocks automatically at {locked_until:%Y-%m-%d %H:%M} UTC, or a lab manager can "
+            "unlock it now from Unlock Users in CLMS.\n\n"
+            "If this was not the account owner, review the activity log for this account."
+        ),
+    )
+    log_activity(db=db, action="account_locked", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id),
+                 details={"failed_attempts": failed_attempts, "locked_until": locked_until.isoformat(),
+                          "notified": recipients, "email_status": email_status})
 
 
 def is_locked(user: User) -> bool:
@@ -138,10 +159,8 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
             log_activity(db=db, action="user_login_failed", user_id=user.id, resource_type="user",
                          resource_id=str(user.id), details={"failed_attempts": count})
             if count >= MAX_FAILED_ATTEMPTS:
-                lock_account(db, user, email=body.email)
+                lock_account(db, user, email=body.email, failed_attempts=count)
                 logger.warning("Account locked user_id=%s until %s", user.id, user.locked_until)
-                log_activity(db=db, action="account_locked", user_id=user.id, resource_type="user",
-                             resource_id=str(user.id), details={"failed_attempts": count})
                 raise locked_error(user)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
 
@@ -403,7 +422,7 @@ def change_password(
         count = record_failed_login(db, user)
         logger.warning("Failed password change for user_id=%s (attempts=%s)", user.id, count)
         if count >= MAX_FAILED_ATTEMPTS:
-            lock_account(db, user)
+            lock_account(db, user, failed_attempts=count)
             logger.warning("Account locked user_id=%s until %s", user.id, user.locked_until)
             raise locked_error(user)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")

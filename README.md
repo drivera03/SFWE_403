@@ -67,6 +67,18 @@ takes a few seconds after the containers start; check progress with
 | API docs      | http://localhost:8000/docs      |
 | Health check  | http://localhost:8000/health    |
 | DB check      | http://localhost:8000/db-check  |
+| Email inbox   | http://localhost:8025 (Mailpit) |
+
+### Email
+
+The backend emails every lab manager when an account is locked after 5 failed
+sign-ins (ConOps 6.2.6). In Docker, mail goes to **Mailpit**, a local catcher:
+open http://localhost:8025 to read it. Nothing reaches real addresses. To send
+real mail, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+`SMTP_FROM` and `SMTP_STARTTLS` on the backend (see `backend/.env.example`). With
+no `SMTP_HOST`, nothing is sent; either way the lockout entry in the activity
+log records who was notified and the email status (`sent`,
+`skipped_not_configured` or `failed`).
 
 ## Docker setup in detail
 

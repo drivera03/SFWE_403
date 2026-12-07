@@ -49,7 +49,8 @@ INTAKE_PRESETS = [
 
 
 class Suite:
-    def __init__(self, base_url: str, backend_container: str | None):
+    def __init__(self, base_url: str, backend_container: str | None, mailpit: str | None = None):
+        self.mailpit = mailpit.rstrip("/") if mailpit else None
         self.http = httpx.Client(base_url=base_url, timeout=30)
         self.backend_container = backend_container
         self.results: list[dict] = []
@@ -203,8 +204,18 @@ class Suite:
         if self.backend_container:
             self.check("6.2.6", "lockout raises a lab-manager notification event",
                        "ACCOUNT LOCKOUT" in logs and email in logs, "no lockout event in backend log")
-        self.gap("6.2.6", "lockout sends an email to the laboratory manager",
-                 "notifications.emit_lockout_notification only writes a log line; no email is sent")
+        entry = self.get("lab_manager", "/activity-logs",
+                         params={"action": "account_locked", "resource_id": str(user_id)}).json()
+        details = json.loads(entry[0]["details"]) if entry and isinstance(entry[0].get("details"), str)             else (entry[0].get("details") if entry else {})
+        self.check("6.2.6", "lockout emails every lab manager (email status recorded)",
+                   details.get("email_status") in ("sent", "skipped_not_configured")
+                   and DEMO["lab_manager"][0] in details.get("notified", []), details)
+        if self.mailpit:
+            box = httpx.get(f"{self.mailpit}/api/v1/messages", timeout=10).json().get("messages", [])
+            self.check("6.2.6", "lockout email reached the lab manager's inbox (Mailpit)",
+                       any(email in m.get("Subject", "") and any(t.get("Address") == DEMO["lab_manager"][0]
+                                                                for t in m.get("To", [])) for m in box),
+                       f"{len(box)} messages, none for {email}")
         locked = self.get("lab_manager", "/auth/locked-users")
         self.check("6.2.7", "manager sees the locked account", locked.status_code == 200
                    and any(u["id"] == user_id for u in locked.json()), locked.text)
@@ -598,9 +609,10 @@ def main():
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument("--json", help="write results to this file")
     ap.add_argument("--backend-container", help="docker container name, to read lockout events from its log")
+    ap.add_argument("--mailpit-url", help="Mailpit web URL (e.g. http://localhost:8025) to check sent email")
     args = ap.parse_args()
 
-    suite = Suite(args.base_url, args.backend_container)
+    suite = Suite(args.base_url, args.backend_container, args.mailpit_url)
     try:
         suite.run()
     except Exception as exc:  # report what ran before a crash
