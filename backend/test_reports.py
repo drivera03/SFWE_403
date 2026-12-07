@@ -312,5 +312,20 @@ class TestIntegrationStubs(ReportTestBase):
         self.assertEqual(self.client.get("/integrations/status").status_code, 403)
 
 
+
+class TestOperationalReportRoles(ReportTestBase):
+    """ConOps 6.5.4: laboratory technicians measure turnaround and machine performance."""
+
+    def test_technicians_and_managers_allowed(self):
+        for role in ("technician", "lab_technician", "lab_manager"):
+            as_user(role)
+            self.assertEqual(self.client.get("/reports/operational").status_code, 200, role)
+
+    def test_other_staff_refused(self):
+        for role in ("cashier", "billing", "specimen_collector", "patient"):
+            as_user(role)
+            self.assertEqual(self.client.get("/reports/operational").status_code, 403, role)
+
+
 if __name__ == "__main__":
     unittest.main()

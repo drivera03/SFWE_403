@@ -9,7 +9,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.inventory import deduct_test_supplies
 
-from app.activity_hooks import RESULT_FIELDS, log_critical_change, log_result_changes, snapshot_result
+from app.activity_hooks import (
+    RESULT_FIELDS,
+    log_critical_change,
+    log_result_changes,
+    snapshot_result,
+    specimen_log_fields,
+)
 from app.critical_notifications import notify_critical_result, resolve_critical_result
 from app.critical_results import evaluate_critical
 from app.machine_results import record_import_failures
@@ -19,7 +25,14 @@ from app.barcode import format_barcode_payload, generate_sample_barcode
 from app.hl7_matcher import merge_hl7_results
 from app.hl7_parser import parse_hl7_lite
 from app.database import get_db
-from app.dependencies import LAB_STAFF_ROLES, SPECIMEN_COLLECTOR, get_current_user, require_role
+from app.dependencies import (
+    LAB_STAFF_ROLES,
+    RESULT_ENTRY_ROLES,
+    RESULT_VALIDATION_ROLES,
+    SPECIMEN_COLLECTOR,
+    get_current_user,
+    require_role,
+)
 from app.models.patient import Patient
 from app.models.tests import Instrument, Physician, ResultStatus, Test
 from app.models.user import User
@@ -89,7 +102,7 @@ def create_test(
         db.add(ActivityLog(
             action="test_created", user_id=current_user.id,
             resource_type="test", resource_id=str(test.id),
-            details=json.dumps({"test_name": test.test_name, "patient_id": test.patient_id}),
+            details=json.dumps(specimen_log_fields(test)),
         ))
         db.commit()
     except IntegrityError:
@@ -171,6 +184,18 @@ def update_test(
     for required in ("test_name", "status"):
         if changes.get(required) is None:
             changes.pop(required, None)
+
+    # Results are approved by a technician, then validated by a pathologist.
+    role = (current_user.role or "").lower()
+    touches_result = any(field in changes for field in (*RESULT_FIELDS, "status"))
+    if touches_result and role not in RESULT_ENTRY_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only laboratory technicians, pathologists and "
+                            "lab managers may enter or change test results")
+    validating = changes.get("status") == ResultStatus.VALIDATED and test.status != ResultStatus.VALIDATED
+    editing_validated = test.status == ResultStatus.VALIDATED and touches_result
+    if (validating or editing_validated) and role not in RESULT_VALIDATION_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a pathologist or lab manager may validate "
+                            "results or change a validated result")
 
     for field, value in changes.items():
         setattr(test, field, value)
@@ -371,7 +396,7 @@ def parse_hl7_text(
 def import_hl7_results(
     payload: HL7ImportRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(*LAB_STAFF_ROLES)),
+    current_user: User = Depends(require_role(*RESULT_ENTRY_ROLES)),
 ):
     """Parse and merge HL7-lite analyzer results into Test records (SXFT5-184, SXFT5-189).
 

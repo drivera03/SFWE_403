@@ -228,4 +228,4 @@ frontend/.env
 .DS_Store
 
 # patch files
-*.patch
+*.patche2e-screenshots/

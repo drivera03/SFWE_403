@@ -168,10 +168,9 @@ patient (Marcus Reyes) with a critical potassium and a preliminary result.
 
 ### Creating accounts
 
-- **Public signup** (**Create account** in the navigation, or `POST /auth/signup`)
-  always creates a **technician** account. Passwords must be at least 8
-  characters and at most 72 UTF-8 bytes.
-- **Other roles** are created by a lab manager with `POST /auth/register`. The
+- **There is no self-signup.** Only the lab manager creates accounts (ConOps
+  6.2.1); `POST /auth/signup` returns 403 and `/signup` redirects to sign-in.
+- **All accounts** are created by a lab manager with `POST /auth/register`. The
   `role` is required, and the same password rules apply (8 characters to 72 bytes).
   Patient and physician accounts must be linked to an existing record:
 
@@ -199,10 +198,13 @@ Routes are gated in the frontend by `RoleRoute` (`frontend/src/components/RoleRo
 users who open a page they can't use are redirected to their own home. The
 backend enforces the same rules on every API request.
 
-The navbar's role switcher (`POST /auth/switch-role`) is a testing aid for staff
-accounts. Patient and physician accounts cannot switch roles, and no account can
-switch *into* the patient or physician role, since those must be linked to a
-record by a lab manager.
+The navbar's role switcher (`POST /auth/switch-role`) is a testing aid for **lab
+manager accounts only**: a manager can act as another staff role to check what it
+sees, then switch back. The account's stored role never changes; the active role
+lives only in the token (`GET /auth/me` returns both `role` and `account_role`).
+No other account can switch, so nobody can grant themselves more access, and no
+account can switch *into* the patient or physician role, since those must be
+linked to a record by a lab manager.
 
 ## Patient results portal
 
@@ -263,6 +265,33 @@ Frontend linting:
 ```sh
 docker compose exec frontend npm run lint
 ```
+
+### End-to-end regression suites
+
+`e2e/` holds two suites that run against the **live stack** (real Postgres, real
+HTTP, the seeded demo accounts). Every check is tagged with the ConOps section
+(6.x.y) or MVP goal it verifies.
+
+- `e2e/api_regression.py`: every role and workflow through the API (accounts,
+  lockout, patients, test intake, barcodes, machine results, validation,
+  inventory, purchases, reports, logging, patient/provider scoping).
+- `e2e/ui_regression.py`: signs in through the browser as every role, opens every
+  page that role can reach, and drives the key workflows (register a patient,
+  test intake for every preset, checkout with a drawn signature, portals, lockout).
+
+**Run them against a throwaway database**: they create patients, tests,
+purchases and users, and briefly lock and expire test data. For example, start
+a separate Compose project with its own volume (stop the dev stack first; the
+suites use ports 5173 and 8000), then:
+
+```sh
+pip install -r e2e/requirements.txt && python -m playwright install chromium
+python e2e/api_regression.py --backend-container <backend container name>
+python e2e/ui_regression.py --screenshots e2e-screenshots
+```
+
+Each prints its failures and a summary, and exits non-zero if anything failed.
+Requirements that have no implementation yet are reported as `GAP`.
 
 ## Database setup and migrations
 
@@ -724,8 +753,8 @@ curl -X POST 'http://localhost:8000/auth/register' \
 ```
 
 Only patient-role registrations may include `patient_id`; nonexistent records
-return 404. Public signup rejects patient-link fields. The development
-`/auth/switch-role` utility is blocked for patient accounts and linked accounts.
+return 404. The development `/auth/switch-role` utility is limited to lab
+manager accounts.
 Link changes for existing accounts are not exposed by this ticket.
 
 Log in with the patient account using `POST /auth/login`, then use its token:

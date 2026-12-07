@@ -206,6 +206,8 @@ class TestEndpointsWriteLogs(HookTestCase):
     def test_full_result_lifecycle(self):
         self.put_test(result_numeric=180, status="completed")
         self.put_test(result_numeric=185)
+        # Final validation is the pathologist's step (ConOps section 4).
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=5, role="pathologist")
         self.put_test(status="validated")
         self.assertEqual(
             self.actions(),

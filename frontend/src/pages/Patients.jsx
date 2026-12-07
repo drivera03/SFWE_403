@@ -35,6 +35,8 @@ export default function Patients() {
     phone: '',
     email: '',
     address: '',
+    insurance_provider: '',
+    policy_number: '',
   });
 
   const userRole = (currentUser?.role || '').toLowerCase();
@@ -59,6 +61,8 @@ export default function Patients() {
         phone: newPatient.phone.trim() || null,
         email: newPatient.email.trim() || null,
         address: newPatient.address.trim() || null,
+        insurance_provider: newPatient.insurance_provider.trim() || null,
+        policy_number: newPatient.policy_number.trim() || null,
       });
       setIsRegisterOpen(false);
       setNewPatient({
@@ -69,6 +73,8 @@ export default function Patients() {
         phone: '',
         email: '',
         address: '',
+        insurance_provider: '',
+        policy_number: '',
       });
       setRefreshKey((k) => k + 1);
     } catch (err) {
@@ -210,6 +216,36 @@ export default function Patients() {
                       value={newPatient.email}
                       onChange={(e) =>
                         setNewPatient({ ...newPatient, email: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+
+                {/* ConOps 6.1.4: patient accounts store insurance information. */}
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="patient-insurance-provider">Insurance Provider (Optional)</label>
+                    <input
+                      id="patient-insurance-provider"
+                      type="text"
+                      maxLength={100}
+                      placeholder="e.g. Acme Health"
+                      value={newPatient.insurance_provider}
+                      onChange={(e) =>
+                        setNewPatient({ ...newPatient, insurance_provider: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="patient-policy-number">Policy Number (Optional)</label>
+                    <input
+                      id="patient-policy-number"
+                      type="text"
+                      maxLength={100}
+                      placeholder="e.g. POL-12345"
+                      value={newPatient.policy_number}
+                      onChange={(e) =>
+                        setNewPatient({ ...newPatient, policy_number: e.target.value })
                       }
                     />
                   </div>

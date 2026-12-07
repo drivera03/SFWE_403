@@ -157,10 +157,16 @@ class TestPatientPortal(unittest.TestCase):
         r = self.client.post("/auth/switch-role", json={"role": "patient"})
         self.assertEqual(r.status_code, 400)
 
-    def test_staff_can_still_switch_between_staff_roles(self):
-        self.as_user(role="technician")
+    def test_lab_manager_can_still_switch_between_staff_roles(self):
+        self.as_user(role="lab_manager")
         r = self.client.post("/auth/switch-role", json={"role": "pathologist"})
         self.assertEqual(r.status_code, 200)
+
+    def test_other_staff_cannot_switch_roles(self):
+        # Otherwise any technician could grant themselves lab-manager access.
+        self.as_user(role="technician")
+        r = self.client.post("/auth/switch-role", json={"role": "lab_manager"})
+        self.assertEqual(r.status_code, 403)
 
 
 class TestDemoPortalSeed(unittest.TestCase):

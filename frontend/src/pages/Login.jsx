@@ -39,7 +39,7 @@ export default function Login() {
       subtitle="Sign in with your CLMS account."
       footer={
         <>
-          Need an account? <Link to="/signup">Create one</Link>
+          Need an account? Ask your lab manager.
           <br />
           <Link to="/change-password">Change password</Link>
         </>

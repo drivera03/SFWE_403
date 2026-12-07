@@ -10,7 +10,8 @@ from app.models.activity_log import ActivityLog
 from app.models.inventory import InventoryItem
 
 # Supplies each test type needs: {test_name: {item_name: quantity_needed}}
-# Add an entry here when a new test type is offered.
+# Add an entry here when a new test type is offered; every preset on the Test
+# Intake page (frontend/src/pages/TestIntake.jsx) must have one.
 TEST_SUPPLIES: dict[str, dict[str, int]] = {
     "Lipid Panel": {"Lipid Reagent Kit": 1, "Serum Tube": 1},
     "Lipids": {"Lipid Reagent Kit": 1, "Serum Tube": 1},
@@ -21,6 +22,16 @@ TEST_SUPPLIES: dict[str, dict[str, int]] = {
     "Urinalysis": {"Urine Test Strip": 1, "Urine Cup": 1},
     "UA": {"Urine Test Strip": 1, "Urine Cup": 1},
     "Urinalysis (UA)": {"Urine Test Strip": 1, "Urine Cup": 1},
+    "Urinalysis Complete": {"Urine Test Strip": 1, "Urine Cup": 1},
+    "Comprehensive Metabolic Panel (CMP)": {"CMP Reagent Kit": 1, "Serum Tube": 1},
+    "Comprehensive Metabolic Panel": {"CMP Reagent Kit": 1, "Serum Tube": 1},
+    "CMP": {"CMP Reagent Kit": 1, "Serum Tube": 1},
+    "Hemoglobin A1c": {"HbA1c Reagent Kit": 1, "EDTA Tube": 1},
+    "HbA1c": {"HbA1c Reagent Kit": 1, "EDTA Tube": 1},
+    "A1c": {"HbA1c Reagent Kit": 1, "EDTA Tube": 1},
+    "Thyroid Stimulating Hormone (TSH)": {"TSH Reagent Kit": 1, "Serum Tube": 1},
+    "TSH": {"TSH Reagent Kit": 1, "Serum Tube": 1},
+    "Tissue Biopsy Pathological Exam": {"Biopsy Container": 1, "Formalin Fixative": 1},
 }
 
 
@@ -45,6 +56,14 @@ def get_test_supplies(test_name: str) -> dict[str, int] | None:
         return TEST_SUPPLIES["Lipid Panel"]
     if "urinalysis" in clean_lower or clean_lower == "ua" or "urine" in clean_lower:
         return TEST_SUPPLIES["Urinalysis"]
+    if "metabolic panel" in clean_lower or clean_lower == "cmp":
+        return TEST_SUPPLIES["CMP"]
+    if "a1c" in clean_lower:
+        return TEST_SUPPLIES["Hemoglobin A1c"]
+    if "thyroid" in clean_lower or clean_lower == "tsh":
+        return TEST_SUPPLIES["TSH"]
+    if "biopsy" in clean_lower:
+        return TEST_SUPPLIES["Tissue Biopsy Pathological Exam"]
 
     return None
 

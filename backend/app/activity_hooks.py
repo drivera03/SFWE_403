@@ -167,6 +167,35 @@ def log_purchase(
 # Test results
 # ---------------------------------------------------------------------------
 
+def _iso(value) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def specimen_log_fields(test: Test) -> dict[str, Any]:
+    """The activity-log fields ConOps 6.3.6 requires for every test filled.
+
+    Specimen collector's name, sample number, patient name, date and time of
+    collection, type of test, machine ID, and date and time of testing.
+    """
+    collector = test.collected_by
+    patient = test.patient
+    patient_name = None
+    if patient is not None:
+        patient_name = patient.name or " ".join(p for p in (patient.first_name, patient.last_name) if p) or None
+    return {
+        "test_name": test.test_name,
+        "patient_id": test.patient_id,
+        "patient_name": patient_name,
+        "sample_id": test.sample_id,
+        "specimen_collector_id": test.collected_by_id,
+        "specimen_collector": (collector.username or collector.email) if collector is not None else None,
+        "collection_datetime": _iso(test.collection_datetime),
+        "instrument_id": test.instrument_id,
+        "instrument_name": test.instrument.name if test.instrument is not None else None,
+        "tested_at": _iso(test.results_received_datetime),
+    }
+
+
 def snapshot_result(test: Test) -> dict[str, Any]:
     """Capture a test's result fields and status before changing them."""
     return {
@@ -197,11 +226,7 @@ def log_result_changes(
     written (empty if nothing result-related changed).
     """
     user_id = _require_user(user_id)
-    base = {
-        "test_name": test.test_name,
-        "patient_id": test.patient_id,
-        "sample_id": test.sample_id,
-    }
+    base = specimen_log_fields(test)
     entries: list[ActivityLog] = []
 
     after_values = {field: getattr(test, field) for field in RESULT_FIELDS}

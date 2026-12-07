@@ -44,9 +44,28 @@ export const deletePatient = async (id) => {
 };
 
 // Auth endpoints
+// Login errors are shown on the sign-in page, so turn them into plain messages:
+// the backend's own reason (e.g. "Account temporarily locked. Try again later.")
+// rather than "Request failed with status code 423".
 export const loginUser = async (email, password) => {
-  const res = await api.post('/auth/login', { email, password });
-  return res.data;
+  try {
+    const res = await api.post('/auth/login', { email, password });
+    return res.data;
+  } catch (err) {
+    const detail = err.response?.data?.detail;
+    if (typeof detail === 'string') throw new Error(detail, { cause: err });
+    if (!err.response) {
+      throw new Error('Cannot reach the server. Check that the backend is running and try again.', { cause: err });
+    }
+    throw new Error('Sign in failed. Please try again.', { cause: err });
+  }
+};
+
+// Records the sign-out in the activity log (ConOps 6.5.1). The token is passed
+// explicitly because the caller clears the stored token straight after.
+export const logoutUser = async (token) => {
+  if (!token) return;
+  await api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } });
 };
 
 export const switchRoleAPI = async (role) => {

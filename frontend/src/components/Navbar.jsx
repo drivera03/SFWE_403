@@ -29,6 +29,8 @@ export default function Navbar() {
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
   const isBilling = role === 'billing';
+  // ConOps 6.5.4: technicians use the operational report.
+  const isTechnician = ['technician', 'lab_technician'].includes(role);
   const isPatient = role === 'patient';
   const isProvider = role === 'physician';
   // External users see only their own view and can't switch roles.
@@ -408,9 +410,9 @@ export default function Navbar() {
                     </Link>
                   )}
 
-                  {(isManager || isBilling) && (
+                  {(isManager || isBilling || isTechnician) && (
                     <Link
-                      to={isManager ? '/reports' : '/reports/financial'}
+                      to={isManager ? '/reports' : isBilling ? '/reports/financial' : '/reports/operational'}
                       className="nav-link"
                       aria-current={isReportsActive ? 'page' : undefined}
                       style={{
@@ -504,8 +506,8 @@ export default function Navbar() {
               </button>
             )}
 
-            {/* Persona role switcher for testing (staff only; patients and physicians can't switch roles) */}
-            {isAuthenticated && !isExternal && (
+            {/* Role switcher: a testing aid for lab manager accounts only (the backend refuses everyone else) */}
+            {isAuthenticated && !isExternal && ['lab_manager', 'manager'].includes(currentUser?.account_role) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                 <span
                   style={{
@@ -608,9 +610,6 @@ export default function Navbar() {
               </div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Link to="/signup" className="nav-link" style={{ fontSize: '0.85rem' }}>
-                  Create account
-                </Link>
                 <Link
                   to="/login"
                   className="btn btn-red"

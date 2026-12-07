@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
-import { loginUser, getMe, switchRoleAPI } from '../services/api';
+import { loginUser, logoutUser, getMe, switchRoleAPI } from '../services/api';
 
 export const AuthContext = createContext(null);
 
@@ -68,30 +68,19 @@ export function AuthProvider({ children }) {
     return ['lab_manager', 'specimen_collector'].includes(currentUser?.role);
   }, [currentUser]);
 
-  // Quick switch role utility (enables testing criteria: "Verified by logging in as each role")
+  // Testing aid for lab managers: act as another staff role. The backend issues
+  // a token for that role (the account itself is unchanged), and the profile is
+  // reloaded from /auth/me so the UI always matches what the server enforces.
   const switchRole = useCallback(async (role) => {
-    const roleProfiles = {
-      lab_manager: { id: 1, username: 'lab_manager', email: 'manager@clms.local', role: 'lab_manager' },
-      specimen_collector: { id: 2, username: 'specimen_collector', email: 'collector@clms.local', role: 'specimen_collector' },
-      technician: { id: 3, username: 'lab_technician', email: 'tech@clms.local', role: 'technician' },
-      pathologist: { id: 4, username: 'pathologist_dr', email: 'pathologist@clms.local', role: 'pathologist' },
-      billing: { id: 5, username: 'billing_staff', email: 'billing@clms.local', role: 'billing' },
-      cashier: { id: 6, username: 'cashier', email: 'cashier@clms.local', role: 'cashier' },
-    };
-
-    const target = roleProfiles[role] || { id: 99, username: role, email: `${role}@clms.local`, role };
-    setCurrentUser(target);
-    localStorage.setItem('clms_user', JSON.stringify(target));
-
     try {
       const data = await switchRoleAPI(role);
-      if (data?.access_token) {
-        setToken(data.access_token);
-        localStorage.setItem('clms_token', data.access_token);
-        localStorage.setItem('token', data.access_token);
-      }
+      if (!data?.access_token) return;
+      setToken(data.access_token);
+      localStorage.setItem('clms_token', data.access_token);
+      localStorage.setItem('token', data.access_token);
+      setCurrentUser(await getMe(data.access_token));
     } catch (err) {
-      console.warn('Backend switch-role sync note:', err.message);
+      console.warn('Role switch refused:', err.response?.data?.detail || err.message);
     }
   }, []);
 
@@ -115,6 +104,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(() => {
+    // Best effort: signing out locally must not wait on, or fail with, the server.
+    logoutUser(localStorage.getItem('clms_token') || localStorage.getItem('token')).catch(() => {});
     setCurrentUser(null);
     setToken('');
     localStorage.removeItem('clms_user');

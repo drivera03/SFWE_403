@@ -7,16 +7,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_current_user, require_role
+from app.dependencies import LAB_MANAGER, get_current_user, require_role
 from app.models.patient import Patient
 from app.models.tests import Physician
 from app.models.user import User
 from app.schemas.auth import (
+    VALID_ROLES,
     LoginRequest,
     SwitchRoleRequest,
     TokenResponse,
     RegisterRequest,
-    SignupRequest,
     UserResponse,
     UnlockResponse,
     ChangePasswordRequest,
@@ -134,14 +134,28 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
         if user:
             count = record_failed_login(db, user)
             logger.warning("Failed login for user_id=%s (attempts=%s)", user.id, count)
+            # ConOps 6.5.1: log login transactions, including failed ones.
+            log_activity(db=db, action="user_login_failed", user_id=user.id, resource_type="user",
+                         resource_id=str(user.id), details={"failed_attempts": count})
             if count >= MAX_FAILED_ATTEMPTS:
                 lock_account(db, user, email=body.email)
                 logger.warning("Account locked user_id=%s until %s", user.id, user.locked_until)
+                log_activity(db=db, action="account_locked", user_id=user.id, resource_type="user",
+                             resource_id=str(user.id), details={"failed_attempts": count})
                 raise locked_error(user)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
 
     reset_failed_logins(db, user)
+    log_activity(db=db, action="user_login", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id), details={"email": user.email, "role": user.role})
     return TokenResponse(access_token=create_access_token(str(user.id), user.role))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Record a sign-out (ConOps 6.5.1). Tokens are stateless; the client discards its token."""
+    log_activity(db=db, action="user_logout", user_id=current_user.id, resource_type="user",
+                 resource_id=str(current_user.id), details={"email": current_user.email})
 
 
 @router.post("/switch-role", response_model=TokenResponse)
@@ -150,7 +164,13 @@ def switch_active_role(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Dev/testing utility to switch active persona role and issue an updated token with the target role."""
+    """Testing aid: a lab manager can act as another staff role to check what it sees.
+
+    Only lab manager accounts may switch, so no other account can grant itself
+    more access. The account's stored role never changes; the new role lives
+    only in the returned token, and switching back to lab_manager is always
+    possible.
+    """
     new_role = body.role.lower().strip()
 
     # Patient accounts may never take on a staff role: that would expose every
@@ -168,12 +188,11 @@ def switch_active_role(
             f"Cannot switch to the {new_role} role; {new_role} accounts are created by a lab manager",
         )
 
-    # If user exists in DB, update their role as well so db-based queries see the role
-    db_user = db.get(User, current_user.id)
-    if db_user:
-        db_user.role = new_role
-        db.commit()
-        db.refresh(db_user)
+    account_role = (getattr(current_user, "account_role", None) or current_user.role or "").lower()
+    if account_role not in (LAB_MANAGER, "manager"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only lab manager accounts can switch roles")
+    if new_role not in VALID_ROLES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown role '{new_role}'")
 
     return TokenResponse(access_token=create_access_token(str(current_user.id), new_role))
 
@@ -192,12 +211,15 @@ def register(
     return create_user(body, db, actor_id=current_user.id)
 
 
-@router.post("/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def signup(body: SignupRequest, db: Session = Depends(get_db)):
-    """Allow self-registration with a fixed technician role."""
-    return create_user(
-        RegisterRequest(username=body.email, email=body.email, password=body.password, role="technician"),
-        db,
+@router.post("/signup", status_code=status.HTTP_403_FORBIDDEN)
+def signup():
+    """Self-registration is closed: only the lab manager creates accounts (ConOps 6.2.1).
+
+    Kept as an endpoint so old clients get a clear answer instead of a 404.
+    """
+    raise HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Accounts are created by the laboratory manager. Ask your lab manager for an account.",
     )
 
 
@@ -345,12 +367,17 @@ def unlock_user(
 
 @router.get("/me")
 def get_me(current_user: User = Depends(get_current_user)):
-    """Return the profile of the currently authenticated user."""
+    """Return the profile of the currently authenticated user.
+
+    `role` is the active role; `account_role` is the account's own role (they
+    differ only while a lab manager is testing as another role).
+    """
     return {
         "id": current_user.id,
         "username": current_user.username,
         "email": current_user.email,
         "role": current_user.role,
+        "account_role": getattr(current_user, "account_role", None) or current_user.role,
         "is_locked": current_user.is_locked,
         "failed_attempts": current_user.failed_attempts,
         "patient_id": getattr(current_user, "patient_id", None),
