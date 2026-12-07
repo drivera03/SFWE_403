@@ -473,6 +473,28 @@ class Suite:
         self.check("6.4.7", "inventory removal is recorded in the activity log with its reason",
                    len(logs) >= 1, "no log entry with the removal reason")
 
+        self.supply_orders(name, item["id"])
+
+    def supply_orders(self, name, item_id):
+        order = {"item_name": name, "quantity": 30, "supplier": "E2E Supplies"}
+        for role in ("technician", "specimen_collector", "cashier", "billing"):
+            self.expect("6.4.3", f"{role} cannot order supplies", self.post(role, "/inventory/orders", json=order), 403)
+        res = self.post("lab_manager", "/inventory/orders", json=order)
+        if not self.expect("6.4.3", "lab manager can order more of a low-stock supply", res, 201):
+            return
+        oid = res.json()["id"]
+        listed = self.get("technician", "/inventory/orders", params={"status": "ordered"}).json()
+        self.check("6.4.3", "open order is visible to lab staff", any(o["id"] == oid for o in listed), listed)
+        before = self.stock(name)
+        rec = self.post("technician", f"/inventory/orders/{oid}/receive",
+                        json={"lot_number": f"ORD-{RUN}", "expiration_date": "2030-06-30"})
+        self.check("6.4.4", "delivering the order adds it to stock and closes the order",
+                   rec.status_code == 200 and rec.json()["status"] == "received" and self.stock(name) == before + 30,
+                   f"{rec.status_code} {rec.text[:200]}; stock {before} -> {self.stock(name)}")
+        logged = self.get("lab_manager", "/activity-logs", params={"action": "inventory_ordered"}).json()
+        self.check("6.4.3", "the order is in the activity log", any(str(oid) == str(e.get("resource_id")) for e in logged),
+                   "no inventory_ordered entry")
+
     def maintenance(self):
         res = self.post("technician", "/maintenance", json={
             "instrument_id": self.instrument, "maintenance_type": "Calibration",
@@ -628,8 +650,6 @@ class Suite:
 
     def not_implemented(self):
         self.lab_info()
-        self.gap("6.4.3", "only the lab manager can order new reagents/kits/consumables",
-                 "no purchase-order or reorder endpoint; only receiving supplies exists")
         self.gap("6.4.5", "lab manager can update inventory when supplies are used",
                  "stock can only be added (receive), auto-deducted by test intake, or the item deleted")
 

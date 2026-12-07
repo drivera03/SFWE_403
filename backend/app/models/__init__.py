@@ -9,8 +9,9 @@ from app.models.notification import Notification
 from app.models.machine_result import MachineResultFailure
 from app.models.machine_result_raw import MachineResultRaw
 from app.models.lab_info import LabInfo
+from app.models.supply_order import SupplyOrder
 
 __all__ = [
     "User", "Patient", "ActivityLog", "Test", "Physician", "Instrument", "InventoryItem", "MaintenanceLog",
-    "Purchase", "Notification", "MachineResultFailure", "MachineResultRaw", "LabInfo",
+    "Purchase", "Notification", "MachineResultFailure", "MachineResultRaw", "LabInfo", "SupplyOrder",
 ]

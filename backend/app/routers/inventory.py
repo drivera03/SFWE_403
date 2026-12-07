@@ -1,15 +1,16 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.activity_hooks import INVENTORY_REMOVED, log_inventory_change
+from app.activity_hooks import INVENTORY_ORDERED, INVENTORY_REMOVED, log_inventory_change
 from app.activity_logger import log_activity
 from app.database import get_db
 from app.inventory import TEST_SUPPLIES, get_test_supplies
 from app.dependencies import LAB_MANAGER, LAB_STAFF_ROLES, SPECIMEN_COLLECTOR, require_role
 from app.models.inventory import InventoryItem
+from app.models.supply_order import ORDERED, RECEIVED, CANCELLED, SupplyOrder
 from app.models.tests import Test
 from app.models.user import User
 from app.notifications import emit_expiring_soon_notification, emit_low_stock_notification
@@ -19,6 +20,9 @@ from app.schemas.inventory import (
     InventoryReceiveRequest,
     LotLookupResponse,
     SupplyCheck,
+    SupplyOrderCreate,
+    SupplyOrderReceive,
+    SupplyOrderResponse,
 )
 
 
@@ -261,3 +265,99 @@ def delete_item(
     db.delete(item)
     db.commit()
     return None
+
+# ---------------------------------------------------------------------------
+# Supply orders (ConOps 6.4.3): only the lab manager orders new reagents, test
+# kits or consumables; any lab staff member may book a delivery in (6.4.4).
+# ---------------------------------------------------------------------------
+
+def get_order_or_404(db: Session, order_id: int) -> SupplyOrder:
+    order = db.get(SupplyOrder, order_id)
+    if order is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Supply order {order_id} not found")
+    return order
+
+
+def log_order(db: Session, user_id: int, action: str, order: SupplyOrder, **extra):
+    log_activity(
+        db=db, action=action, user_id=user_id, resource_type="supply_order", resource_id=str(order.id),
+        details={"item_name": order.item_name, "quantity": order.quantity, "supplier": order.supplier,
+                 "status": order.status, **extra},
+        commit=False,
+    )
+
+
+@router.post("/orders", response_model=SupplyOrderResponse, status_code=status.HTTP_201_CREATED)
+def create_supply_order(
+    body: SupplyOrderCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(LAB_MANAGER)),
+):
+    """Order more of a supply. Lab manager only (ConOps 6.4.3)."""
+    order = SupplyOrder(**body.model_dump(), ordered_by_id=current_user.id, status=ORDERED)
+    db.add(order)
+    db.flush()
+    log_order(db, current_user.id, INVENTORY_ORDERED, order)
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+@router.get("/orders", response_model=list[SupplyOrderResponse])
+def list_supply_orders(
+    order_status: str | None = Query(None, alias="status", pattern="^(ordered|received|cancelled)$"),
+    db: Session = Depends(get_db),
+):
+    """Supply orders, open ones first, newest first."""
+    query = db.query(SupplyOrder)
+    if order_status:
+        query = query.filter(SupplyOrder.status == order_status)
+    orders = query.order_by(SupplyOrder.ordered_at.desc(), SupplyOrder.id.desc()).all()
+    return sorted(orders, key=lambda o: o.status != ORDERED)
+
+
+@router.post("/orders/{order_id}/receive", response_model=SupplyOrderResponse)
+def receive_supply_order(
+    order_id: int,
+    body: SupplyOrderReceive,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(*LAB_STAFF_ROLES)),
+):
+    """Book an ordered delivery into inventory (ConOps 6.4.4) and close the order."""
+    order = get_order_or_404(db, order_id)
+    if order.status != ORDERED:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Order {order_id} is already {order.status}")
+    quantity = body.quantity or order.quantity
+    order.status = RECEIVED
+    order.received_by_id = current_user.id
+    order.received_at = datetime.now(timezone.utc)
+    order.received_quantity = quantity
+    log_order(db, current_user.id, "inventory_order_received", order, received_quantity=quantity)
+    # receive_supplies adds the stock, commits (this order's changes with it) and
+    # logs the stock change, exactly as a delivery received without an order.
+    item = receive_supplies(
+        InventoryReceiveRequest(item_name=order.item_name, quantity=quantity, **body.model_dump(exclude={"quantity"})),
+        db=db, current_user=current_user,
+    )
+    order.inventory_item_id = item.id
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+@router.post("/orders/{order_id}/cancel", response_model=SupplyOrderResponse)
+def cancel_supply_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(LAB_MANAGER)),
+):
+    """Cancel an open order. Lab manager only."""
+    order = get_order_or_404(db, order_id)
+    if order.status != ORDERED:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Order {order_id} is already {order.status}")
+    order.status = CANCELLED
+    order.cancelled_at = datetime.now(timezone.utc)
+    log_order(db, current_user.id, "inventory_order_cancelled", order)
+    db.commit()
+    db.refresh(order)
+    return order

@@ -5,16 +5,20 @@ import ExpiringSoonAlert from '../components/ExpiringSoonAlert';
 import LotLookup from '../components/LotLookup';
 import InventoryRemovalForm from '../components/InventoryRemovalForm';
 import HL7ImportModal from '../components/HL7ImportModal';
+import SupplyOrders from '../components/SupplyOrders';
+import { useAuth } from '../hooks/useAuth';
 import { getInventory, receiveSupplies, getLowStock, getExpiring } from '../services/inventory';
 import { getInstruments } from '../services/tests';
 import '../styles/patients.css';
 
 export default function Inventory() {
+  const { currentUser } = useAuth();
+  const isManager = ['lab_manager', 'manager'].includes((currentUser?.role || '').toLowerCase());
   const [items, setItems] = useState([]);
   const [instruments, setInstruments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('all'); // 'all', 'alerts', 'remove', 'receive', 'lookup'
+  const [activeTab, setActiveTab] = useState('all'); // 'all', 'alerts', 'orders', 'remove', 'receive', 'lookup'
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Modals
@@ -308,6 +312,23 @@ export default function Inventory() {
           </button>
           <button
             type="button"
+            id="supply-orders-tab"
+            onClick={() => setActiveTab('orders')}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'orders' ? '3px solid #ab0520' : '3px solid transparent',
+              padding: '10px 16px',
+              fontWeight: activeTab === 'orders' ? 700 : 500,
+              color: activeTab === 'orders' ? '#ab0520' : '#64748b',
+              fontSize: '0.95rem',
+              cursor: 'pointer',
+            }}
+          >
+            Supply Orders
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('remove')}
             style={{
               background: 'none',
@@ -562,6 +583,15 @@ export default function Inventory() {
             <LowStockBanner />
             <ExpiringSoonAlert />
           </div>
+        )}
+
+        {/* SUPPLY ORDERS (ConOps 6.4.3) */}
+        {activeTab === 'orders' && (
+          <SupplyOrders
+            isManager={isManager}
+            itemNames={[...new Set(items.map((it) => it.item_name))].sort()}
+            onStockChanged={() => setRefreshKey((k) => k + 1)}
+          />
         )}
 
         {/* TAB 3: STANDALONE REMOVAL FORM VIEW (SXFT5-188) */}

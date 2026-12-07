@@ -236,6 +236,21 @@ placeholder is seeded on first start.
 | `GET /lab-info` | anyone | Current lab information |
 | `PUT /lab-info` | lab manager | Replace it (`name` required); changes are logged as `lab_info_updated` |
 
+## Supply orders
+
+Only the lab manager orders new reagents, test kits or consumables (ConOps
+6.4.3), on **Inventory → Supply Orders**. Low-stock items without an open order
+are offered as one-click reorders. When a delivery arrives, any lab staff
+member books it in with **Receive** (quantity, lot, expiration), which adds the
+stock and closes the order.
+
+| Endpoint | Who | Does |
+| -------- | --- | ---- |
+| `POST /inventory/orders` | lab manager | Order `item_name`, `quantity`; optional `supplier`, `expected_date`, `notes` (logged `inventory_ordered`) |
+| `GET /inventory/orders?status=` | lab staff | Orders, open first (`ordered`, `received`, `cancelled`) |
+| `POST /inventory/orders/{id}/receive` | lab staff | Book the delivery into stock (quantity defaults to the amount ordered) |
+| `POST /inventory/orders/{id}/cancel` | lab manager | Cancel an open order |
+
 ## Patient results portal
 
 Sign in as `patient@example.com` to see `/portal`: a list of the patient's own
