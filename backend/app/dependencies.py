@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Any
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
@@ -45,7 +45,14 @@ BILLING_ROLES = (CASHIER, BILLING, LAB_MANAGER, "manager")
 
 
 
+# Until a user replaces the temporary password the lab manager gave them
+# (ConOps 6.2.3), these are the only endpoints their account may call.
+PASSWORD_CHANGE_ALLOWED_PATHS = frozenset({"/auth/me", "/auth/change-password", "/auth/logout"})
+PASSWORD_CHANGE_REQUIRED = "Password change required: choose your own password before continuing."
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(http_bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -111,6 +118,13 @@ def get_current_user(
     # testing as another role). Keep the stored role as account_role, and set the
     # active one without marking the row changed, so a commit later in the request
     # can never write the active role over the account's real role.
+    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_ALLOWED_PATHS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PASSWORD_CHANGE_REQUIRED,
+            headers={"X-Password-Change-Required": "true"},
+        )
+
     user.account_role = user.role
     token_role = payload.get("role")
     if token_role:

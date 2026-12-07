@@ -167,7 +167,8 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     reset_failed_logins(db, user)
     log_activity(db=db, action="user_login", user_id=user.id, resource_type="user",
                  resource_id=str(user.id), details={"email": user.email, "role": user.role})
-    return TokenResponse(access_token=create_access_token(str(user.id), user.role))
+    return TokenResponse(access_token=create_access_token(str(user.id), user.role),
+                         must_change_password=bool(user.must_change_password))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -287,6 +288,8 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         failed_attempts=0,
         failed_login_attempts=0,
         locked_until=None,
+        # The manager chose this password; the user must replace it (ConOps 6.2.3).
+        must_change_password=True,
         patient_id=body.patient_id if body.role == "patient" else None,
         physician_id=body.physician_id if body.role == "physician" else None,
     )
@@ -397,6 +400,7 @@ def get_me(current_user: User = Depends(get_current_user)):
         "email": current_user.email,
         "role": current_user.role,
         "account_role": getattr(current_user, "account_role", None) or current_user.role,
+        "must_change_password": bool(getattr(current_user, "must_change_password", False)),
         "is_locked": current_user.is_locked,
         "failed_attempts": current_user.failed_attempts,
         "patient_id": getattr(current_user, "patient_id", None),
@@ -429,7 +433,14 @@ def change_password(
 
     if verify_password(body.new_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different from the current password")
+    identifiers = {(v or "").strip().lower() for v in (user.email, user.username)} - {""}
+    if body.new_password.strip().lower() in identifiers:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be your email or username")
 
+    was_first_login = bool(user.must_change_password)
     user.password_hash = password_hash.hash(body.new_password)
+    user.must_change_password = False
     reset_failed_logins(db, user)
+    log_activity(db=db, action="password_changed", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id), details={"first_login": was_first_login})
     logger.info("Password changed user_id=%s", user.id)

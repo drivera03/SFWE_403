@@ -1,13 +1,17 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import { changePassword } from "../services/auth";
 import { useAuth } from "../hooks/useAuth";
+import { homePathForRole } from "../utils/roleHome";
 
-const MIN_LENGTH = 8; // TODO: match the rule used by RegisterRequest.password
+const MIN_LENGTH = 8; // matches ChangePasswordRequest / RegisterRequest (8 characters to 72 bytes)
 
 export default function ChangePassword() {
-  const { logout } = useAuth();
+  const { logout, currentUser, refreshUser } = useAuth();
+  const navigate = useNavigate();
+  // ConOps 6.2.3: first sign-in with the temporary password from the lab manager.
+  const firstLogin = Boolean(currentUser?.must_change_password);
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -37,6 +41,11 @@ export default function ChangePassword() {
     try {
       await changePassword(form.current, form.next);
       setForm({ current: "", next: "", confirm: "" });
+      if (firstLogin) {
+        const me = await refreshUser();
+        navigate(homePathForRole(me?.role), { replace: true });
+        return;
+      }
       setSuccess(true);
     } catch (err) {
       if (err.status === 401) {
@@ -56,15 +65,24 @@ export default function ChangePassword() {
 
   return (
     <AuthLayout
-      title="Change password"
-      subtitle="Enter your current password, then choose a new one."
-      footer={<Link to="/">Back to home</Link>}
+      title={firstLogin ? "Create your password" : "Change password"}
+      subtitle={firstLogin
+        ? "Your account was set up with a temporary password. Choose your own to finish signing in."
+        : "Enter your current password, then choose a new one."}
+      footer={firstLogin
+        ? <button type="button" className="auth-link-btn" onClick={() => { logout(); navigate("/login"); }}>Sign out</button>
+        : <Link to="/">Back to home</Link>}
     >
       <form className="auth-form" onSubmit={handleSubmit}>
+        {firstLogin && (
+          <div className="auth-success" role="status" id="first-login-notice">
+            Welcome! For your security, replace the temporary password your lab manager gave you.
+          </div>
+        )}
         {error && <div className="auth-error" role="alert">{error}</div>}
         {success && <div className="auth-success" role="status">Password updated successfully.</div>}
 
-        <label htmlFor="current">Current password</label>
+        <label htmlFor="current">{firstLogin ? "Temporary password" : "Current password"}</label>
         <input id="current" name="current" type="password" autoComplete="current-password" required
           value={form.current} onChange={update} />
 

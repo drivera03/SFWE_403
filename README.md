@@ -193,6 +193,12 @@ patient (Marcus Reyes) with a critical potassium and a preliminary result.
 
   A missing `patient_id`/`physician_id` returns 422; an ID that doesn't exist
   returns 404. An email already in use returns 409.
+- **First sign-in (ConOps 6.2.3):** the password the lab manager sets is
+  temporary. At first sign-in the user is sent to **Create your password** and
+  can't use anything else (the API answers 403 with
+  `X-Password-Change-Required: true`) until they choose a new one: 8 characters
+  to 72 bytes, different from the temporary password, and not their email or
+  username. The seeded demo accounts are exempt.
 
 ## Roles and landing pages
 

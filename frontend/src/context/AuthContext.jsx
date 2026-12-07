@@ -84,6 +84,13 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // Reloads the profile from the server, e.g. after the first-login password change.
+  const refreshUser = useCallback(async () => {
+    const me = await getMe();
+    setCurrentUser(me);
+    return me;
+  }, []);
+
   const login = useCallback(async (email, password) => {
     const data = await loginUser(email, password);
     setToken(data.access_token);
@@ -124,10 +131,11 @@ export function AuthProvider({ children }) {
       isAuthenticated,
       canDeletePatient,
       switchRole,
+      refreshUser,
       login,
       logout,
     }),
-    [currentUser, token, loading, isAuthenticated, canDeletePatient, switchRole, login, logout]
+    [currentUser, token, loading, isAuthenticated, canDeletePatient, switchRole, refreshUser, login, logout]
   );
 
   return (

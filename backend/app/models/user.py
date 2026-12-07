@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey
+from sqlalchemy import String, DateTime, Boolean, Integer, ForeignKey, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -26,4 +26,9 @@ class User(Base):
     # this account may view.
     physician_id: Mapped[int | None] = mapped_column(
         ForeignKey("physicians.id"), nullable=True, index=True
+    )
+    # ConOps 6.2.3: accounts created by the lab manager start with a temporary
+    # password, and the user must choose their own at first sign-in.
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
     )

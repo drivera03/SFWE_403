@@ -177,13 +177,23 @@ class Suite:
 
     # ---- 6.2.4 / MVP1-c ---------------------------------------------------
     def change_password(self):
-        tok = self.token_for(self.new_staff_email, "Initial-pass1")
+        login = self.login(self.new_staff_email, "Initial-pass1").json()
+        tok = login.get("access_token")
+        self.check("6.2.3", "a manager-created account is told to create its own password at first login",
+                   login.get("must_change_password") is True, login)
+        blocked = self.get(None, "/patients", token=tok)
+        self.expect("6.2.3", "the account can't use the system until it does", blocked, 403)
+        res = self.post(None, "/auth/change-password", token=tok,
+                        json={"current_password": "Initial-pass1", "new_password": "Initial-pass1"})
+        self.expect("6.2.3", "the new password must differ from the temporary one", res, 400)
         res = self.post(None, "/auth/change-password", token=tok,
                         json={"current_password": "Initial-pass1", "new_password": "Changed-pass2"})
         self.expect("6.2.4", "user can change their password", res, 204)
         self.expect("6.2.4", "old password no longer works",
                     self.login(self.new_staff_email, "Initial-pass1"), 401)
         self.expect("6.2.4", "new password works", self.login(self.new_staff_email, "Changed-pass2"), 200)
+        self.expect("6.2.3", "after creating their password the user can use the system",
+                    self.get(None, "/patients", token=tok), 200)
         res = self.post(None, "/auth/change-password", token=self.token_for(self.new_staff_email, "Changed-pass2"),
                         json={"current_password": "wrong", "new_password": "Another-pass3"})
         self.expect("6.2.4", "change password requires the current password", res, 400)
@@ -576,7 +586,10 @@ class Suite:
         email = f"e2e-switch-{RUN}@example.com"
         self.post("lab_manager", "/auth/register",
                   json={"email": email, "password": "Switch-pass1", "role": "technician"})
+        # Set its own password first, so a refusal is about the role, not 6.2.3.
         tok = self.token_for(email, "Switch-pass1")
+        self.post(None, "/auth/change-password", token=tok,
+                  json={"current_password": "Switch-pass1", "new_password": "Switch-pass2"})
         res = self.post(None, "/auth/switch-role", token=tok, json={"role": "lab_manager"})
         escalated = res.status_code == 200 and self.get(
             None, "/activity-logs", token=res.json()["access_token"]).status_code == 200
@@ -615,8 +628,6 @@ class Suite:
 
     def not_implemented(self):
         self.lab_info()
-        self.gap("6.2.3", "user must create a unique password at first login",
-                 "manager-set password works indefinitely; no forced change at first login")
         self.gap("6.4.3", "only the lab manager can order new reagents/kits/consumables",
                  "no purchase-order or reorder endpoint; only receiving supplies exists")
         self.gap("6.4.5", "lab manager can update inventory when supplies are used",

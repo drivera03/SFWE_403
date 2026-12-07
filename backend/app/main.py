@@ -38,6 +38,7 @@ def ensure_schema_columns():
         ("failed_login_attempts", "INTEGER DEFAULT 0"),
         ("locked_until", "TIMESTAMP WITH TIME ZONE"),
         ("physician_id", "INTEGER REFERENCES physicians(id)"),
+        ("must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ]
     patient_columns = [
         ("name", "VARCHAR(200)"),
