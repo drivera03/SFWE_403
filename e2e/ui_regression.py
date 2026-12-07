@@ -119,6 +119,12 @@ class UISuite:
         except Exception:
             pass
         page.wait_for_timeout(300)
+        # Managers and technicians get an alerts dialog (low stock, expiring
+        # supplies, critical results) once per session; close it like a user would.
+        alerts = page.locator("[aria-labelledby=alerts-modal-title]")
+        if alerts.count() and alerts.first.is_visible():
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(200)
 
     def shot(self, page, name):
         page.screenshot(path=str(self.shots / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)}.png"), full_page=True)
@@ -129,7 +135,7 @@ class UISuite:
         return ["/patients", f"/patients/{i['patient']}", f"/patients/{i['patient']}/edit",
                 f"/patients/{i['patient']}/tests", f"/patients/{i['patient']}/tests/{i['test']}",
                 "/tests/intake", "/inventory", "/equipment/maintenance", "/machine-results",
-                "/unmatched-results", "/reports", "/activity-logs", "/checkout",
+                "/unmatched-results", "/reports", "/activity-logs", "/checkout", "/lab-info",
                 f"/purchases/{i['purchase']}/receipt", "/unlock-accounts", "/change-password"]
 
     def sweep_role(self, browser, role):
@@ -292,6 +298,103 @@ class UISuite:
                    not has_signup, "'Create one' link to /signup is shown")
         ctx.close()
 
+    def staff_session(self, browser, role):
+        ctx, page, events = self.open_session(browser)
+        self.login(page, *DEMO[role])
+        page.wait_for_url("**/patients*")
+        return ctx, page, events
+
+    def flow_lab_info(self, browser):
+        ctx, page, events = self.staff_session(browser, "lab_manager")
+        self.visit(page, events, "/lab-info")
+        phone = f"520-555-{RUN[:4]}"
+        page.fill("#lab-phone", phone)
+        page.click("#save-lab-info-btn")
+        page.wait_for_timeout(1000)
+        self.shot(page, "flow_lab_info_manager")
+        self.check("6.1.1/UI", "lab manager edits and saves the lab information",
+                   "saved" in page.inner_text("body").lower(), page.inner_text("body")[:200])
+        ctx.close()
+        ctx, page, events = self.staff_session(browser, "technician")
+        self.visit(page, events, "/lab-info")
+        self.check("6.1.1/UI", "other staff see the lab information read-only",
+                   page.locator("#lab-info-form").count() == 0 and phone in page.inner_text("body"),
+                   "form shown or phone missing")
+        ctx.close()
+
+    def flow_first_login(self, browser):
+        h = {"Authorization": f"Bearer {self.token('lab_manager')}"}
+        email = f"ui-first-{RUN}@example.com"
+        self.api.post("/auth/register", headers=h, json={"email": email, "password": "Temp-pass1", "role": "technician"})
+        ctx, page, events = self.open_session(browser)
+        self.login(page, email, "Temp-pass1")
+        page.wait_for_timeout(1500)
+        self.check("6.2.3/UI", "first sign-in goes to Create your password",
+                   page.url.endswith("/change-password") and "Create your password" in page.inner_text("body"),
+                   page.url)
+        self.visit(page, events, "/patients")
+        self.check("6.2.3/UI", "other pages send the user back until the password is changed",
+                   page.url.endswith("/change-password"), page.url)
+        page.fill("#current", "Temp-pass1")
+        page.fill("#next", "Own-pass-123")
+        page.fill("#confirm", "Own-pass-123")
+        page.click("button[type=submit]")
+        page.wait_for_timeout(2000)
+        self.shot(page, "flow_first_login_done")
+        self.check("6.2.3/UI", "after creating a password the user reaches their home page",
+                   "/patients" in page.url, page.url)
+        ctx.close()
+
+    def flow_supply_order(self, browser):
+        item = f"UI Order Kit {RUN}"
+        ctx, page, events = self.staff_session(browser, "lab_manager")
+        self.visit(page, events, "/inventory")
+        page.click("#supply-orders-tab")
+        page.fill("#order-item", item)
+        page.fill("#order-quantity", "12")
+        page.fill("#order-supplier", "UI Supplier")
+        page.click("#place-order-btn")
+        page.wait_for_timeout(1200)
+        row = page.locator("#supply-orders-table tr", has_text=item)
+        self.check("6.4.3/UI", "lab manager places a supply order", row.count() == 1 and "ordered" in row.inner_text(),
+                   page.inner_text("#supply-orders")[:200])
+        self.shot(page, "flow_supply_order_placed")
+        ctx.close()
+        ctx, page, events = self.staff_session(browser, "technician")
+        self.visit(page, events, "/inventory")
+        page.click("#supply-orders-tab")
+        page.wait_for_timeout(800)
+        self.check("6.4.3/UI", "technicians can't place orders", page.locator("#supply-order-form").count() == 0,
+                   "order form shown to technician")
+        page.locator("#supply-orders-table tr", has_text=item).get_by_role("button", name="Receive").click()
+        page.fill("#recv-lot", f"UI-LOT-{RUN}")
+        page.fill("#recv-expiry", "2030-01-01")
+        page.click("#confirm-receive-btn")
+        page.wait_for_timeout(1200)
+        self.shot(page, "flow_supply_order_received")
+        row = page.locator("#supply-orders-table tr", has_text=item)
+        self.check("6.4.4/UI", "a technician books the delivery into stock",
+                   "received" in row.inner_text(), row.inner_text())
+        ctx.close()
+
+    def flow_record_usage(self, browser):
+        ctx, page, events = self.staff_session(browser, "lab_manager")
+        self.visit(page, events, "/inventory")
+        page.fill("input[placeholder^='Search by item name']", f"UI-LOT-{RUN}")
+        page.wait_for_timeout(800)
+        row = page.locator("tr", has_text=f"UI-LOT-{RUN}").first
+        before = row.inner_text()
+        row.get_by_role("button", name="− Use").click()
+        page.fill("#usage-quantity", "2")
+        page.fill("#usage-reason", "Calibration")
+        page.click("#confirm-usage-btn")
+        page.wait_for_timeout(1500)
+        after = page.locator("tr", has_text=f"UI-LOT-{RUN}").first.inner_text()
+        self.shot(page, "flow_record_usage")
+        self.check("6.4.5/UI", "lab manager records usage and stock goes down (12 -> 10)",
+                   "12" in before and "10" in after and "12" not in after, f"before: {before!r} after: {after!r}")
+        ctx.close()
+
     def run(self):
         self.setup_data()
         with sync_playwright() as pw:
@@ -299,7 +402,8 @@ class UISuite:
             for role in DEMO:
                 self.sweep_role(browser, role)
             for flow in (self.flow_register_patient, self.flow_test_intake, self.flow_checkout,
-                         self.flow_portals, self.flow_lockout_and_signup):
+                         self.flow_portals, self.flow_lockout_and_signup, self.flow_lab_info,
+                         self.flow_first_login, self.flow_supply_order, self.flow_record_usage):
                 try:
                     flow(browser)
                 except Exception as exc:
