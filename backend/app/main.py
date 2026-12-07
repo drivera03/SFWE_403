@@ -23,6 +23,7 @@ from app.routers import (
     portal,
     provider,
     integrations,
+    lab_info,
 )
 
 def ensure_schema_columns():
@@ -200,3 +201,4 @@ app.include_router(results.router)
 app.include_router(portal.router)
 app.include_router(provider.router)
 app.include_router(integrations.router)
+app.include_router(lab_info.router)

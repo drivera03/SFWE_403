@@ -25,6 +25,7 @@ import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
+import LabInfo from './pages/LabInfo';
 import Reports from './pages/Reports';
 import './index.css';
 
@@ -148,6 +149,7 @@ export default function App() {
               <Route path="/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
+              <Route path="/lab-info" element={<LabInfo />} />
               <Route path="/reports" element={<><Navbar /><Reports /></>} />
               <Route path="/reports/financial" element={<><Navbar /><Reports initialTab="financial" /></>} />
               <Route path="/reports/inventory" element={<><Navbar /><Reports initialTab="inventory" /></>} />

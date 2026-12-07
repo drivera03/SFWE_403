@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.database import SessionLocal
 from app.models.inventory import InventoryItem
+from app.models.lab_info import LabInfo
 from app.models.maintenance import MaintenanceLog
 from app.models.patient import Patient
 from app.models.tests import Instrument, Physician, ResultStatus, SampleType, Test
@@ -170,6 +171,7 @@ def seed_demo_users() -> None:
             ])
 
         seed_standard_stock(db, instruments)
+        seed_lab_info(db)
         seed_demo_patient_portal(db, now)
         seed_demo_provider(db, now)
 
@@ -212,6 +214,23 @@ def seed_standard_stock(db, instruments: dict) -> None:
             reorder_threshold=threshold, expiration_date=today + timedelta(days=days),
             machine_id=machine.id if machine else None,
         ))
+
+
+# Placeholder laboratory information (ConOps 6.1.1); the lab manager replaces it
+# on the Lab Information page. Only added when none exists.
+DEFAULT_LAB_INFO = {
+    "name": "CLMS Clinical Laboratory",
+    "website": "https://clms.example.com",
+    "address": "123 Example Ave, Tucson, AZ 85701",
+    "owner": "Laboratory owner (set on the Lab Information page)",
+    "phone": "520-555-0100",
+    "working_hours": "Mon-Fri 7:00 AM - 6:00 PM; Sat 8:00 AM - 12:00 PM; Closed Sunday",
+}
+
+
+def seed_lab_info(db) -> None:
+    if db.query(LabInfo).first() is None:
+        db.add(LabInfo(**DEFAULT_LAB_INFO))
 
 
 # TEMPORARY: demo patient portal account and results for development.

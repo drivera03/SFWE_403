@@ -218,6 +218,18 @@ No other account can switch, so nobody can grant themselves more access, and no
 account can switch *into* the patient or physician role, since those must be
 linked to a record by a lab manager.
 
+## Laboratory information
+
+The lab's name, website, address, owner, phone number and working hours (ConOps
+6.1.1) are stored once and printed on receipts. Lab managers edit them on
+**Lab Info** (`/lab-info`); other staff can view that page read-only. A
+placeholder is seeded on first start.
+
+| Endpoint | Who | Does |
+| -------- | --- | ---- |
+| `GET /lab-info` | anyone | Current lab information |
+| `PUT /lab-info` | lab manager | Replace it (`name` required); changes are logged as `lab_info_updated` |
+
 ## Patient results portal
 
 Sign in as `patient@example.com` to see `/portal`: a list of the patient's own

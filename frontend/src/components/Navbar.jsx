@@ -167,6 +167,7 @@ export default function Navbar() {
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isLabInfoActive = location.pathname === '/lab-info';
   const isReportsActive = location.pathname.startsWith('/reports') || location.pathname === '/audit-trail';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
@@ -407,6 +408,23 @@ export default function Navbar() {
                       title="Unlock Accounts"
                     >
                       Unlock Users
+                    </Link>
+                  )}
+
+                  {isManager && (
+                    <Link
+                      to="/lab-info"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isLabInfoActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      title="Laboratory information (name, address, phone, hours)"
+                    >
+                      Lab Info
                     </Link>
                   )}
 

@@ -43,6 +43,7 @@ EXTERNAL_ALLOWED = {
     "/auth/switch-role",
     "/notifications", "/notifications/{notification_id}/dismiss",
     "/results/mine",
+    "/lab-info",  # GET is public; PUT is lab-manager only (test_lab_info.py)
     "/health", "/db-check",
 }
 EXTERNAL_PREFIXES = ("/portal/", "/provider/")

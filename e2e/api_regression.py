@@ -593,9 +593,28 @@ class Suite:
         else:
             self.check("6.2.1", "public signup cannot create a lab staff account", True)
 
+    # ---- 6.1.1 -------------------------------------------------------------
+    def lab_info(self):
+        before = self.get(None, "/lab-info").json()
+        info = {"name": f"E2E Lab {RUN}", "website": "https://lab.example.com", "address": "1 Test Way",
+                "owner": "E2E Owner", "phone": "520-555-0142", "working_hours": "Mon-Fri 8-5"}
+        res = self.call("lab_manager", "PUT", "/lab-info", json=info)
+        self.expect("6.1.1", "lab manager can store the lab's name, website, address, owner, phone, hours", res, 200)
+        stored = self.get("technician", "/lab-info").json()
+        self.check("6.1.1", "every lab information field is stored and readable",
+                   all(stored.get(k) == v for k, v in info.items()), stored)
+        for role in ("technician", "cashier", "patient"):
+            self.expect("6.1.1", f"{role} cannot change lab information",
+                        self.call(role, "PUT", "/lab-info", json=info), 403)
+        if getattr(self, "purchase_ids", None):
+            text = self.get("cashier", f"/purchases/{self.purchase_ids[0]}/receipt").json()["formatted_receipt"]
+            self.check("6.1.1", "receipts show the lab's name and phone",
+                       info["name"].upper() in text and info["phone"] in text, text[:300])
+        restore = {k: before.get(k) for k in info}
+        self.call("lab_manager", "PUT", "/lab-info", json=restore)
+
     def not_implemented(self):
-        self.gap("6.1.1", "store lab information (name, website, address, owner, phone, hours)",
-                 "no model, endpoint or page for laboratory information")
+        self.lab_info()
         self.gap("6.2.3", "user must create a unique password at first login",
                  "manager-set password works indefinitely; no forced change at first login")
         self.gap("6.4.3", "only the lab manager can order new reagents/kits/consumables",
