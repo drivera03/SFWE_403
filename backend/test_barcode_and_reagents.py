@@ -30,7 +30,6 @@ from app.models.activity_log import ActivityLog
 from app.models.inventory import InventoryItem
 from app.models.patient import Patient
 from app.models.tests import Physician, Test
-from app.models.user import User
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSession = sessionmaker(bind=engine, autocommit=False, autoflush=False)

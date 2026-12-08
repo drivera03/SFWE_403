@@ -20,13 +20,18 @@ function recentRange(days) {
   };
 }
 
+// Roles allowed on each tab; mirrors the backend (FINANCIAL_ROLES and
+// OPERATIONAL_ROLES in backend/app/routers/reports.py). ConOps 6.5.4 gives lab
+// technicians the operational report.
+const MANAGERS = ['lab_manager', 'manager'];
 const REPORT_TABS = [
-  { id: 'overview', label: 'Overview', path: '/reports', managerOnly: true },
-  { id: 'financial', label: 'Financial', path: '/reports/financial', managerOnly: false },
-  { id: 'inventory', label: 'Inventory', path: '/reports/inventory', managerOnly: true },
-  { id: 'operational', label: 'Operational', path: '/reports/operational', managerOnly: true },
-  { id: 'compliance', label: 'Compliance Export', path: '/reports/compliance', managerOnly: true },
-  { id: 'audit', label: 'Audit Trail', path: '/reports/audit-trail', managerOnly: true },
+  { id: 'overview', label: 'Overview', path: '/reports', roles: MANAGERS },
+  { id: 'financial', label: 'Financial', path: '/reports/financial', roles: [...MANAGERS, 'billing'] },
+  { id: 'inventory', label: 'Inventory', path: '/reports/inventory', roles: MANAGERS },
+  { id: 'operational', label: 'Operational', path: '/reports/operational',
+    roles: [...MANAGERS, 'technician', 'lab_technician'] },
+  { id: 'compliance', label: 'Compliance Export', path: '/reports/compliance', roles: MANAGERS },
+  { id: 'audit', label: 'Audit Trail', path: '/reports/audit-trail', roles: MANAGERS },
 ];
 
 export default function Reports({ initialTab = null }) {
@@ -35,15 +40,15 @@ export default function Reports({ initialTab = null }) {
   const [searchParams] = useSearchParams();
 
   const role = currentUser?.role?.toLowerCase() || '';
-  const isManager = ['lab_manager', 'manager'].includes(role);
-  const isBilling = role === 'billing';
-  const canAccessReports = isManager || isBilling;
+  const isManager = MANAGERS.includes(role);
+  const visibleTabs = REPORT_TABS.filter((tab) => tab.roles.includes(role));
+  const canAccessReports = visibleTabs.length > 0;
 
   const queryTab = searchParams.get('tab');
   const resolvedTab =
     initialTab ||
     (REPORT_TABS.some((t) => t.id === queryTab) ? queryTab : null) ||
-    (isBilling && !isManager ? 'financial' : 'overview');
+    (visibleTabs[0]?.id ?? 'overview');
 
   const [range, setRange] = useState(() => recentRange(30));
   const [draft, setDraft] = useState(range);
@@ -114,15 +119,17 @@ export default function Reports({ initialTab = null }) {
     return (
       <main className="reports-page">
         <h1>Reports</h1>
-        <p role="alert">Only lab managers (and billing staff for financial reports) can access reports.</p>
+        <p role="alert">
+          Only lab managers, billing staff (financial report) and lab technicians (operational report) can
+          access reports.
+        </p>
         <Link to="/patients">Back to patients</Link>
       </main>
     );
   }
 
-  const visibleTabs = REPORT_TABS.filter((tab) => isManager || !tab.managerOnly);
   const activeTabMeta = REPORT_TABS.find((t) => t.id === resolvedTab) || REPORT_TABS[0];
-  const tabRestricted = activeTabMeta.managerOnly && !isManager;
+  const tabRestricted = !activeTabMeta.roles.includes(role);
 
   return (
     <main className="reports-page">
@@ -216,14 +223,14 @@ export default function Reports({ initialTab = null }) {
         <section className="reports-panel">
           <h2>Access Restricted</h2>
           <p role="alert">
-            Only lab managers can view the {activeTabMeta.label} report. Billing staff have access to the Financial report.
+            You don&apos;t have access to the {activeTabMeta.label} report.
           </p>
           <button
             type="button"
             className="reports-primary"
-            onClick={() => navigate('/reports/financial')}
+            onClick={() => navigate(visibleTabs[0].path)}
           >
-            Go to Financial Report
+            Go to {visibleTabs[0].label} Report
           </button>
         </section>
       ) : resolvedTab === 'financial' ? (

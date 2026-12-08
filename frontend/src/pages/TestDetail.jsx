@@ -5,12 +5,17 @@ import { getTest, updateTest, deleteTest, apiErrorMessage } from '../services/te
 import { CriticalBadge, CriticalResultModal, ShowCriticalButton } from '../components/CriticalResult';
 import { announceNotificationsChanged } from '../services/notifications';
 import BarcodePrintButton from '../components/BarcodePrintButton';
+import { useAuth } from '../hooks/useAuth';
+import { canEnterResults, canValidateResults } from '../utils/results';
 
 export default function TestDetail() {
   const params = useParams();
   const patientId = params.patientId || params.id;
   const testId = params.testId;
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  const mayEnterResults = canEnterResults(currentUser?.role);
+  const mayValidate = canValidateResults(currentUser?.role);
 
   const [patient, setPatient] = useState(null);
   const [test, setTest] = useState(null);
@@ -524,6 +529,13 @@ export default function TestDetail() {
           </div>
         )}
 
+        {!mayEnterResults || (test.status === 'validated' && !mayValidate) ? (
+          <p className="patient-sub-meta" id="results-read-only-note">
+            {mayEnterResults
+              ? 'This result has been validated. Only a pathologist or lab manager can change it.'
+              : 'Results are entered by laboratory technicians and validated by a pathologist.'}
+          </p>
+        ) : (
         <form onSubmit={handleStatusUpdate} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: '1', minWidth: '220px', maxWidth: '360px' }}>
             <label className="form-label" htmlFor="update-status-select">
@@ -537,7 +549,7 @@ export default function TestDetail() {
             >
               <option value="pending">Pending</option>
               <option value="completed">Completed</option>
-              <option value="validated">Validated</option>
+              {(mayValidate || test.status === 'validated') && <option value="validated">Validated</option>}
             </select>
           </div>
 
@@ -584,6 +596,7 @@ export default function TestDetail() {
             )}
           </button>
         </form>
+        )}
       </section>
 
       {showCriticalModal && test.is_critical && (

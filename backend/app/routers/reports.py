@@ -33,6 +33,9 @@ from app.routers.inventory import LOW_STOCK_RATIO
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 FINANCIAL_ROLES = (LAB_MANAGER, "billing")
+# ConOps 6.5.4: laboratory technicians measure turnaround times, machine
+# performance and machine maintenance. Mirrored in frontend/src/pages/Reports.jsx.
+OPERATIONAL_ROLES = (LAB_MANAGER, "technician", "lab_technician")
 EXPIRING_SOON_DAYS = 30
 INVENTORY_RECEIVED = "inventory_received"
 INVENTORY_DEDUCTED = "inventory_deducted"
@@ -235,7 +238,7 @@ def operational_report(
     start: date | None = Query(None, description="Optional first collection day (YYYY-MM-DD)"),
     end: date | None = Query(None, description="Optional last collection day (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
-    _user=Depends(require_role(LAB_MANAGER)),
+    _user=Depends(require_role(*OPERATIONAL_ROLES)),
 ):
     """Test turnaround time and machine performance (SXFT5-218).
 

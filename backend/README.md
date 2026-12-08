@@ -98,6 +98,7 @@ backend/
     critical_results.py      Critical-result detection rules
     critical_notifications.py / notifications.py
                              Notifications raised for critical results etc.
+    mailer.py                SMTP email (lockout notices to lab managers)
     migrations.py            Alembic upgrade run at startup
     migrate_*.py             One-off schema scripts for older databases
   alembic/                   Alembic environment and revisions
@@ -160,7 +161,7 @@ Full request/response details are in `/docs`. Summary by router:
 
 | Prefix | File | Who | What |
 | ------ | ---- | --- | ---- |
-| `/auth` | `auth.py` | public / signed in / lab manager | Login, signup, register (manager), current user, change password, locked users, unlock, role switch (testing) |
+| `/auth` | `auth.py` | public / signed in / lab manager | Login, logout, register (manager), current user, change password, locked users, unlock, role switch (testing) |
 | `/patients` | `patients.py` | lab staff (create: manager, collector) | Patient records CRUD |
 | `/tests` | `tests.py` | lab staff | Test intake and updates, physicians, instruments, barcode generation (collector), HL7 parse/import |
 | `/machine-results` | `machine_results_staging.py` | lab staff | Upload analyzer files (`/ingest`), list pending uploads (`/unmatched`) |

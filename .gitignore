@@ -229,3 +229,6 @@ frontend/.env
 
 # patch files
 *.patch
+
+# End-to-end test screenshots (e2e/ui_regression.py --screenshots)
+e2e-screenshots/

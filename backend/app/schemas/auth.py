@@ -97,6 +97,8 @@ class SignupRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    # True until the user replaces the temporary password from the lab manager.
+    must_change_password: bool = False
 
 
 class UserResponse(BaseModel):
@@ -122,4 +124,12 @@ class UnlockResponse(BaseModel):
 
 class ChangePasswordRequest(BaseModel):
     current_password: str
-    new_password: str
+    # Same rules as account creation: 8 characters to 72 bytes (bcrypt's limit).
+    new_password: str = Field(min_length=8)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 bytes")
+        return value

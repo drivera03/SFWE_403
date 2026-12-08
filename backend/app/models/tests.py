@@ -1,5 +1,5 @@
 import enum
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from app.models.user import User
@@ -7,7 +7,6 @@ from app.models.patient import Patient
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    Date,
     DateTime,
     Enum,
     ForeignKey,

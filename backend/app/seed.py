@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.database import SessionLocal
 from app.models.inventory import InventoryItem
+from app.models.lab_info import LabInfo
 from app.models.maintenance import MaintenanceLog
 from app.models.patient import Patient
 from app.models.tests import Instrument, Physician, ResultStatus, SampleType, Test
@@ -169,6 +170,8 @@ def seed_demo_users() -> None:
                 ),
             ])
 
+        seed_standard_stock(db, instruments)
+        seed_lab_info(db)
         seed_demo_patient_portal(db, now)
         seed_demo_provider(db, now)
 
@@ -177,6 +180,57 @@ def seed_demo_users() -> None:
 
     finally:
         db.close()
+
+
+# Working stock for every test type on the Test Intake page (app/inventory.py
+# TEST_SUPPLIES). The demo lots above are deliberately low or expiring to show
+# the alerts; without these, only two CBCs could be ordered on a fresh install
+# and lipid panels, urinalysis, CMP, A1c, TSH and biopsies not at all.
+# Keyed by lot number, so existing databases receive them on next startup.
+STANDARD_STOCK = [
+    # (item_name, lot_number, quantity, reorder_threshold, days_until_expiry, instrument)
+    ("CBC Reagent Pack", "LOT-CBC-510", 60, 20, 240, "Sysmex XN-1000"),
+    ("Lipid Reagent Kit", "LOT-LRK-210", 40, 10, 240, "Roche Cobas 6000"),
+    ("CMP Reagent Kit", "LOT-CMP-310", 40, 10, 240, "Roche Cobas 6000"),
+    ("HbA1c Reagent Kit", "LOT-A1C-410", 40, 10, 240, "Abbott Architect c8000"),
+    ("TSH Reagent Kit", "LOT-TSH-610", 40, 10, 240, "Abbott Architect c8000"),
+    ("Urine Test Strip", "LOT-UTS-330", 100, 50, 240, None),
+    ("EDTA Tube", "LOT-EDTA-520", 150, 25, 365, None),
+    ("Serum Tube", "LOT-SRT-120", 150, 25, 365, None),
+    ("Urine Cup", "LOT-UCP-140", 150, 25, 365, None),
+    ("Biopsy Container", "LOT-BXC-150", 30, 5, 365, None),
+    ("Formalin Fixative", "LOT-FRM-160", 30, 5, 365, None),
+]
+
+
+def seed_standard_stock(db, instruments: dict) -> None:
+    today = date.today()
+    for name, lot, qty, threshold, days, instrument in STANDARD_STOCK:
+        if db.query(InventoryItem).filter(InventoryItem.lot_number == lot).first():
+            continue
+        machine = instruments.get(instrument) if instrument else None
+        db.add(InventoryItem(
+            item_name=name, lot_number=lot, batch_number=f"B-STD-{lot[-3:]}", quantity=qty,
+            reorder_threshold=threshold, expiration_date=today + timedelta(days=days),
+            machine_id=machine.id if machine else None,
+        ))
+
+
+# Placeholder laboratory information (ConOps 6.1.1); the lab manager replaces it
+# on the Lab Information page. Only added when none exists.
+DEFAULT_LAB_INFO = {
+    "name": "CLMS Clinical Laboratory",
+    "website": "https://clms.example.com",
+    "address": "123 Example Ave, Tucson, AZ 85701",
+    "owner": "Laboratory owner (set on the Lab Information page)",
+    "phone": "520-555-0100",
+    "working_hours": "Mon-Fri 7:00 AM - 6:00 PM; Sat 8:00 AM - 12:00 PM; Closed Sunday",
+}
+
+
+def seed_lab_info(db) -> None:
+    if db.query(LabInfo).first() is None:
+        db.add(LabInfo(**DEFAULT_LAB_INFO))
 
 
 # TEMPORARY: demo patient portal account and results for development.

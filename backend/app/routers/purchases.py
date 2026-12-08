@@ -9,12 +9,14 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from app.activity_hooks import log_purchase
 from app.database import get_db
 from app.dependencies import BILLING_ROLES, require_role
+from app.models.lab_info import LabInfo
 from app.models.patient import Patient
+from app.routers.lab_info import get_lab_info
 from app.models.purchase import Purchase
 from app.models.user import User
 from app.schemas.purchase import PurchaseCreate, ReceiptResponse
@@ -27,7 +29,18 @@ router = APIRouter(
 )
 
 
-def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: User | None) -> str:
+def lab_header_lines(lab: LabInfo | None) -> list[str]:
+    """The laboratory's name and contact details for the receipt header (ConOps 6.1.1)."""
+    if lab is None:
+        return []
+    lines = [lab.name.upper().center(50).rstrip()]
+    lines += [value.center(50).rstrip() for value in (lab.address, lab.phone, lab.website) if value]
+    return lines
+
+
+def format_receipt_text(
+    purchase: Purchase, patient: Patient | None, cashier: User | None, lab: LabInfo | None = None
+) -> str:
     """Format an itemized, human-readable receipt for thermal or letterhead printing."""
     date_str = purchase.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
     patient_display = (
@@ -43,6 +56,7 @@ def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: Us
     lines = [
         "==================================================",
         "          CLMS CLINICAL LABORATORY RECEIPT        ",
+        *lab_header_lines(lab),
         "==================================================",
         f"Receipt #:      {purchase.receipt_number}",
         f"Date:           {date_str}",
@@ -72,8 +86,12 @@ def format_receipt_text(purchase: Purchase, patient: Patient | None, cashier: Us
     return "\n".join(lines)
 
 
-def build_receipt_response(purchase: Purchase, patient: Patient | None, cashier: User | None) -> ReceiptResponse:
+def build_receipt_response(
+    purchase: Purchase, patient: Patient | None, cashier: User | None, lab: LabInfo | None = None
+) -> ReceiptResponse:
     """Turn a saved purchase into the receipt the API returns."""
+    if lab is None and object_session(purchase) is not None:
+        lab = get_lab_info(object_session(purchase))
     patient_name = f"{patient.first_name} {patient.last_name}" if patient else None
     cashier_name = (cashier.email or cashier.username) if cashier else None
     return ReceiptResponse(
@@ -93,7 +111,7 @@ def build_receipt_response(purchase: Purchase, patient: Patient | None, cashier:
         signature_image=purchase.signature_image,
         signed_at=purchase.signed_at,
         created_at=purchase.created_at,
-        formatted_receipt=format_receipt_text(purchase, patient, cashier),
+        formatted_receipt=format_receipt_text(purchase, patient, cashier, lab),
     )
 
 
@@ -231,4 +249,5 @@ def list_purchases(
     if patient_id is not None:
         query = query.filter(Purchase.patient_id == patient_id)
 
-    return [build_receipt_response(p, p.patient, p.cashier) for p in query.all()]
+    lab = get_lab_info(db)
+    return [build_receipt_response(p, p.patient, p.cashier, lab) for p in query.all()]

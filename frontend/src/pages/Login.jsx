@@ -25,7 +25,8 @@ export default function Login() {
         !from.pathname.startsWith("//") && from.pathname !== "/login"
         ? { pathname: from.pathname, search: from.search, hash: from.hash }
         : homePathForRole(me?.role);
-      navigate(destination, { replace: true });
+      // ConOps 6.2.3: replace the lab manager's temporary password first.
+      navigate(me?.must_change_password ? "/change-password" : destination, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -39,7 +40,7 @@ export default function Login() {
       subtitle="Sign in with your CLMS account."
       footer={
         <>
-          Need an account? <Link to="/signup">Create one</Link>
+          Need an account? Ask your lab manager.
           <br />
           <Link to="/change-password">Change password</Link>
         </>

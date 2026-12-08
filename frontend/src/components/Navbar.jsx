@@ -29,6 +29,8 @@ export default function Navbar() {
   const role = currentUser?.role?.toLowerCase() || '';
   const isManager = ['lab_manager', 'manager'].includes(role);
   const isBilling = role === 'billing';
+  // ConOps 6.5.4: technicians use the operational report.
+  const isTechnician = ['technician', 'lab_technician'].includes(role);
   const isPatient = role === 'patient';
   const isProvider = role === 'physician';
   // External users see only their own view and can't switch roles.
@@ -156,15 +158,18 @@ export default function Navbar() {
     !location.pathname.includes('intake') &&
     !location.pathname.endsWith('/new');
 
+  // "/new" covers /tests/new and /patients/:id/tests/new, but not /accounts/new.
   const isIntakeActive =
     location.pathname.includes('intake') ||
     location.pathname.startsWith('/tests') ||
-    location.pathname.endsWith('/new');
+    (location.pathname.endsWith('/new') && !location.pathname.startsWith('/accounts'));
 
   const isInventoryActive = location.pathname.startsWith('/inventory');
   const isMaintenanceActive = location.pathname.includes('maintenance');
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
+  const isLabInfoActive = location.pathname === '/lab-info';
+  const isCreateAccountActive = location.pathname === '/accounts/new';
   const isReportsActive = location.pathname.startsWith('/reports') || location.pathname === '/audit-trail';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
@@ -408,9 +413,43 @@ export default function Navbar() {
                     </Link>
                   )}
 
-                  {(isManager || isBilling) && (
+                  {isManager && (
                     <Link
-                      to={isManager ? '/reports' : '/reports/financial'}
+                      to="/accounts/new"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isCreateAccountActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      title="Create a user account (staff, patient or provider)"
+                    >
+                      Create Account
+                    </Link>
+                  )}
+
+                  {isManager && (
+                    <Link
+                      to="/lab-info"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isLabInfoActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      title="Laboratory information (name, address, phone, hours)"
+                    >
+                      Lab Info
+                    </Link>
+                  )}
+
+                  {(isManager || isBilling || isTechnician) && (
+                    <Link
+                      to={isManager ? '/reports' : isBilling ? '/reports/financial' : '/reports/operational'}
                       className="nav-link"
                       aria-current={isReportsActive ? 'page' : undefined}
                       style={{
@@ -504,8 +543,8 @@ export default function Navbar() {
               </button>
             )}
 
-            {/* Persona role switcher for testing (staff only; patients and physicians can't switch roles) */}
-            {isAuthenticated && !isExternal && (
+            {/* Role switcher: a testing aid for lab manager accounts only (the backend refuses everyone else) */}
+            {isAuthenticated && !isExternal && ['lab_manager', 'manager'].includes(currentUser?.account_role) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                 <span
                   style={{
@@ -608,9 +647,6 @@ export default function Navbar() {
               </div>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Link to="/signup" className="nav-link" style={{ fontSize: '0.85rem' }}>
-                  Create account
-                </Link>
                 <Link
                   to="/login"
                   className="btn btn-red"

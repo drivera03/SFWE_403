@@ -1,9 +1,9 @@
 from collections.abc import Iterable
-from typing import Any
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.database import get_db
 from app.models.user import User
@@ -30,13 +30,28 @@ LAB_STAFF_ROLES = (
     BILLING,
 )
 
+# Results (ConOps section 4, Result Validation): results are approved first by a
+# technician and then by a pathologist. Entering or changing a result or its
+# status is limited to RESULT_ENTRY_ROLES; final validation, and changing a
+# result that is already validated, to RESULT_VALIDATION_ROLES (the same roles
+# that may release results). Mirrored in frontend/src/utils/results.js.
+RESULT_ENTRY_ROLES = (LAB_MANAGER, "manager", "technician", "lab_technician", "pathologist")
+RESULT_VALIDATION_ROLES = (LAB_MANAGER, "manager", "pathologist")
+
 # Billing / point-of-sale (purchases, receipts). Mirrored on the frontend by
 # CHECKOUT_ROLES in frontend/src/utils/pricing.js.
 BILLING_ROLES = (CASHIER, BILLING, LAB_MANAGER, "manager")
 
 
 
+# Until a user replaces the temporary password the lab manager gave them
+# (ConOps 6.2.3), these are the only endpoints their account may call.
+PASSWORD_CHANGE_ALLOWED_PATHS = frozenset({"/auth/me", "/auth/change-password", "/auth/logout"})
+PASSWORD_CHANGE_REQUIRED = "Password change required: choose your own password before continuing."
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(http_bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -98,9 +113,21 @@ def get_current_user(
         )
 
     # If the token contains a verified role claim, use it for the active session context
+    # The token's role is the active role for this request (a lab manager may be
+    # testing as another role). Keep the stored role as account_role, and set the
+    # active one without marking the row changed, so a commit later in the request
+    # can never write the active role over the account's real role.
+    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_ALLOWED_PATHS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PASSWORD_CHANGE_REQUIRED,
+            headers={"X-Password-Change-Required": "true"},
+        )
+
+    user.account_role = user.role
     token_role = payload.get("role")
     if token_role:
-        user.role = token_role
+        set_committed_value(user, "role", token_role)
 
     return user
 

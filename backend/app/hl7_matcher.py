@@ -4,13 +4,18 @@ Handles:
 1. Matching incoming analyzer barcodes to Test records (by barcode or sample_id).
 2. Updating test status to completed with analyzer values, units, timestamp, and technician.
 3. Marking processed and writing audit log entry.
+   Critical values are flagged and the technicians notified, exactly as when a
+   result is entered by hand (PUT /tests/{id}).
 4. Detecting and handling duplicates (existing completed tests or repeat records in same batch).
 """
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from app.activity_hooks import log_critical_change, snapshot_result, specimen_log_fields
 from app.activity_logger import log_activity
+from app.critical_notifications import notify_critical_result
+from app.critical_results import evaluate_critical
 from app.hl7_parser import HL7ResultRecord
 from app.models.tests import ResultStatus, Test
 
@@ -81,6 +86,8 @@ def merge_hl7_results(
             seen_barcodes_in_batch.add(barcode_clean)
             continue
 
+        before = snapshot_result(test)
+
         # Merge results into test record
         if rec.result_numeric is not None:
             test.result_numeric = rec.result_numeric
@@ -92,8 +99,12 @@ def merge_hl7_results(
             test.reference_range_text = rec.reference_range_text
 
         test.status = ResultStatus.COMPLETED
-        test.results_received_datetime = datetime.now(timezone.utc)
+        # Prefer the analyzer's own timestamp (ConOps format) over the import time.
+        test.results_received_datetime = rec.result_datetime or datetime.now(timezone.utc)
         test.performed_by_id = current_user_id
+
+        critical = evaluate_critical(test)
+        test.is_critical = critical.is_critical
 
         if not test.barcode:
             test.barcode = barcode_clean
@@ -110,15 +121,18 @@ def merge_hl7_results(
             resource_type="test",
             resource_id=str(test.id),
             details={
+                **specimen_log_fields(test),
                 "source": "hl7_analyzer",
                 "barcode": barcode_clean,
-                "test_name": test.test_name,
                 "result_numeric": float(test.result_numeric) if test.result_numeric is not None else None,
                 "result_text": test.result_text,
                 "units": test.units,
             },
             commit=False,
         )
+        log_critical_change(db, current_user_id, test, before, critical.reason)
+        if test.is_critical and not before.get("is_critical"):
+            notify_critical_result(db, test, critical.reason)
 
         seen_barcodes_in_batch.add(barcode_clean)
         merged.append({
@@ -129,6 +143,7 @@ def merge_hl7_results(
             "result_numeric": float(test.result_numeric) if test.result_numeric is not None else None,
             "result_text": test.result_text,
             "units": test.units,
+            "is_critical": test.is_critical,
         })
 
     if merged:

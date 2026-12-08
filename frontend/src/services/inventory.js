@@ -30,3 +30,21 @@ export const lookupLot = async (number) => {
   const res = await api.get('/inventory/lookup', { params: { number } });
   return res.data;
 };
+
+// Supply orders (ConOps 6.4.3): lab managers order and cancel; any lab staff
+// member books a delivery in.
+export const getSupplyOrders = async (status) => {
+  const res = await api.get('/inventory/orders', { params: status ? { status } : {} });
+  return res.data;
+};
+
+export const createSupplyOrder = async (order) => (await api.post('/inventory/orders', order)).data;
+
+export const receiveSupplyOrder = async (orderId, delivery) =>
+  (await api.post(`/inventory/orders/${orderId}/receive`, delivery)).data;
+
+export const cancelSupplyOrder = async (orderId) => (await api.post(`/inventory/orders/${orderId}/cancel`)).data;
+
+// ConOps 6.4.5: lab manager records supplies used outside test intake.
+export const recordInventoryUse = async (itemId, quantity, reason) =>
+  (await api.post(`/inventory/${itemId}/use`, { quantity, reason })).data;

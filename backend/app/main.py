@@ -5,7 +5,7 @@ from app.migrations import upgrade_database
 from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
-from app.models import user
+from app import models  # noqa: F401  (registers every table before create_all)
 from app.routers import (
     auth,
     patients,
@@ -23,6 +23,7 @@ from app.routers import (
     portal,
     provider,
     integrations,
+    lab_info,
 )
 
 def ensure_schema_columns():
@@ -37,6 +38,7 @@ def ensure_schema_columns():
         ("failed_login_attempts", "INTEGER DEFAULT 0"),
         ("locked_until", "TIMESTAMP WITH TIME ZONE"),
         ("physician_id", "INTEGER REFERENCES physicians(id)"),
+        ("must_change_password", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ]
     patient_columns = [
         ("name", "VARCHAR(200)"),
@@ -200,3 +202,4 @@ app.include_router(results.router)
 app.include_router(portal.router)
 app.include_router(provider.router)
 app.include_router(integrations.router)
+app.include_router(lab_info.router)

@@ -18,7 +18,6 @@ from app import models  # noqa: F401
 from app.models.activity_log import ActivityLog
 from app.models.patient import Patient
 from app.models.purchase import Purchase
-from app.models.tests import Physician, Test
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 # A real 1x1 PNG, standing in for a drawn signature from the checkout pad.

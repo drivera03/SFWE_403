@@ -243,7 +243,7 @@ export default function HL7ImportModal({ isOpen, onClose, onImportComplete }) {
                 rows={6}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="BARCODE|<barcode>|<test_name>|<result>|<units>|<status>"
+                placeholder={"One result per line, as the analyzer writes it (ConOps 6.3.5):\nBARCODE|Test^TestID^Description|Value|YYYYMMDDHHMM\ne.g. 1234|Test^B123^T3 Uptake|28|202208221340"}
                 style={{
                   width: '100%',
                   fontFamily: 'monospace',

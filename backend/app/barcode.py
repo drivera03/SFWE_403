@@ -1,7 +1,5 @@
 """Barcode generation and formatting logic for laboratory samples (SXFT5-162)."""
-import hashlib
 import re
-from datetime import datetime, timezone
 
 
 def sanitize_barcode_component(val: str) -> str:

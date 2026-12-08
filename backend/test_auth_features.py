@@ -7,9 +7,8 @@ TEST_DB_FILE = "/tmp/test_auth.db" if os.path.exists("/tmp") else "test_auth.db"
 os.environ["SECRET_KEY"] = "test-secret-key-for-unit-testing-32charsmin"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_FILE}"
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 

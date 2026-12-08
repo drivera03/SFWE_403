@@ -97,9 +97,10 @@ class TestPatientResults(unittest.TestCase):
         response = self.client.post("/auth/register", json=payload)
         self.assertEqual(response.status_code, 201)
         self.assertIsNone(response.json()["patient_id"])
+        # Self-signup is closed entirely (ConOps 6.2.1), patient link or not.
         self.assertEqual(self.client.post("/auth/signup", json={
             "email": "portal@example.com", "password": "test-password", "patient_id": 1,
-        }).status_code, 422)
+        }).status_code, 403)
         self.login("patient")
         self.assertEqual(self.client.post("/auth/register", json=payload).status_code, 403)
 

@@ -18,7 +18,7 @@ class HL7LiteParserTests(unittest.TestCase):
             "barcode": "SAMPLE-001", "test_name": "Glucose",
             "result_numeric": 95.5, "result_text": None, "units": "mg/dL",
             "status": "completed", "reference_range_text": None,
-            "notes": "Synthetic normal result",
+            "notes": "Synthetic normal result", "result_datetime": None,
         })
         self.assertEqual(records[1].result_text, "Negative")
         self.assertIsNone(records[1].result_numeric)

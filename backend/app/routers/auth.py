@@ -7,21 +7,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_current_user, require_role
+from app.dependencies import LAB_MANAGER, get_current_user, require_role
 from app.models.patient import Patient
 from app.models.tests import Physician
 from app.models.user import User
 from app.schemas.auth import (
+    VALID_ROLES,
     LoginRequest,
     SwitchRoleRequest,
     TokenResponse,
     RegisterRequest,
-    SignupRequest,
     UserResponse,
     UnlockResponse,
     ChangePasswordRequest,
 )
 from app.security import verify_password, create_access_token, password_hash, DUMMY_HASH
+from app.mailer import send_email
 from app.notifications import emit_lockout_notification
 from app.activity_logger import log_activity
 
@@ -84,12 +85,32 @@ def reset_failed_logins(db: Session, user: User) -> None:
     db.commit()
 
 
-def lock_account(db: Session, user: User, email: str | None = None) -> None:
+def lock_account(db: Session, user: User, email: str | None = None, failed_attempts: int | None = None) -> None:
+    """Lock the account and email every lab manager (ConOps 6.2.6)."""
     locked_until = now_utc() + timedelta(minutes=LOCKOUT_MINUTES)
     user.locked_until = locked_until
     user.is_locked = True
     db.commit()
-    emit_lockout_notification(user_id=user.id, email=email or user.email, locked_until=locked_until)
+    who = email or user.email or user.username
+    emit_lockout_notification(user_id=user.id, email=who, locked_until=locked_until)
+
+    managers = db.query(User).filter(User.role.in_((LAB_MANAGER, "manager")), User.email.isnot(None)).all()
+    recipients = [m.email for m in managers]
+    email_status = send_email(
+        recipients,
+        subject=f"CLMS account locked: {who}",
+        body=(
+            f"The CLMS account {who} (user ID {user.id}) was locked after "
+            f"{failed_attempts or MAX_FAILED_ATTEMPTS} failed sign-in attempts in a row.\n\n"
+            f"It unlocks automatically at {locked_until:%Y-%m-%d %H:%M} UTC, or a lab manager can "
+            "unlock it now from Unlock Users in CLMS.\n\n"
+            "If this was not the account owner, review the activity log for this account."
+        ),
+    )
+    log_activity(db=db, action="account_locked", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id),
+                 details={"failed_attempts": failed_attempts, "locked_until": locked_until.isoformat(),
+                          "notified": recipients, "email_status": email_status})
 
 
 def is_locked(user: User) -> bool:
@@ -134,14 +155,27 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
         if user:
             count = record_failed_login(db, user)
             logger.warning("Failed login for user_id=%s (attempts=%s)", user.id, count)
+            # ConOps 6.5.1: log login transactions, including failed ones.
+            log_activity(db=db, action="user_login_failed", user_id=user.id, resource_type="user",
+                         resource_id=str(user.id), details={"failed_attempts": count})
             if count >= MAX_FAILED_ATTEMPTS:
-                lock_account(db, user, email=body.email)
+                lock_account(db, user, email=body.email, failed_attempts=count)
                 logger.warning("Account locked user_id=%s until %s", user.id, user.locked_until)
                 raise locked_error(user)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
 
     reset_failed_logins(db, user)
-    return TokenResponse(access_token=create_access_token(str(user.id), user.role))
+    log_activity(db=db, action="user_login", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id), details={"email": user.email, "role": user.role})
+    return TokenResponse(access_token=create_access_token(str(user.id), user.role),
+                         must_change_password=bool(user.must_change_password))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Record a sign-out (ConOps 6.5.1). Tokens are stateless; the client discards its token."""
+    log_activity(db=db, action="user_logout", user_id=current_user.id, resource_type="user",
+                 resource_id=str(current_user.id), details={"email": current_user.email})
 
 
 @router.post("/switch-role", response_model=TokenResponse)
@@ -150,7 +184,13 @@ def switch_active_role(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Dev/testing utility to switch active persona role and issue an updated token with the target role."""
+    """Testing aid: a lab manager can act as another staff role to check what it sees.
+
+    Only lab manager accounts may switch, so no other account can grant itself
+    more access. The account's stored role never changes; the new role lives
+    only in the returned token, and switching back to lab_manager is always
+    possible.
+    """
     new_role = body.role.lower().strip()
 
     # Patient accounts may never take on a staff role: that would expose every
@@ -168,12 +208,11 @@ def switch_active_role(
             f"Cannot switch to the {new_role} role; {new_role} accounts are created by a lab manager",
         )
 
-    # If user exists in DB, update their role as well so db-based queries see the role
-    db_user = db.get(User, current_user.id)
-    if db_user:
-        db_user.role = new_role
-        db.commit()
-        db.refresh(db_user)
+    account_role = (getattr(current_user, "account_role", None) or current_user.role or "").lower()
+    if account_role not in (LAB_MANAGER, "manager"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only lab manager accounts can switch roles")
+    if new_role not in VALID_ROLES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown role '{new_role}'")
 
     return TokenResponse(access_token=create_access_token(str(current_user.id), new_role))
 
@@ -192,12 +231,15 @@ def register(
     return create_user(body, db, actor_id=current_user.id)
 
 
-@router.post("/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def signup(body: SignupRequest, db: Session = Depends(get_db)):
-    """Allow self-registration with a fixed technician role."""
-    return create_user(
-        RegisterRequest(username=body.email, email=body.email, password=body.password, role="technician"),
-        db,
+@router.post("/signup", status_code=status.HTTP_403_FORBIDDEN)
+def signup():
+    """Self-registration is closed: only the lab manager creates accounts (ConOps 6.2.1).
+
+    Kept as an endpoint so old clients get a clear answer instead of a 404.
+    """
+    raise HTTPException(
+        status.HTTP_403_FORBIDDEN,
+        "Accounts are created by the laboratory manager. Ask your lab manager for an account.",
     )
 
 
@@ -246,6 +288,8 @@ def create_user(body: RegisterRequest, db: Session, actor_id: int | None = None)
         failed_attempts=0,
         failed_login_attempts=0,
         locked_until=None,
+        # The manager chose this password; the user must replace it (ConOps 6.2.3).
+        must_change_password=True,
         patient_id=body.patient_id if body.role == "patient" else None,
         physician_id=body.physician_id if body.role == "physician" else None,
     )
@@ -345,12 +389,18 @@ def unlock_user(
 
 @router.get("/me")
 def get_me(current_user: User = Depends(get_current_user)):
-    """Return the profile of the currently authenticated user."""
+    """Return the profile of the currently authenticated user.
+
+    `role` is the active role; `account_role` is the account's own role (they
+    differ only while a lab manager is testing as another role).
+    """
     return {
         "id": current_user.id,
         "username": current_user.username,
         "email": current_user.email,
         "role": current_user.role,
+        "account_role": getattr(current_user, "account_role", None) or current_user.role,
+        "must_change_password": bool(getattr(current_user, "must_change_password", False)),
         "is_locked": current_user.is_locked,
         "failed_attempts": current_user.failed_attempts,
         "patient_id": getattr(current_user, "patient_id", None),
@@ -376,14 +426,21 @@ def change_password(
         count = record_failed_login(db, user)
         logger.warning("Failed password change for user_id=%s (attempts=%s)", user.id, count)
         if count >= MAX_FAILED_ATTEMPTS:
-            lock_account(db, user)
+            lock_account(db, user, failed_attempts=count)
             logger.warning("Account locked user_id=%s until %s", user.id, user.locked_until)
             raise locked_error(user)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect")
 
     if verify_password(body.new_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different from the current password")
+    identifiers = {(v or "").strip().lower() for v in (user.email, user.username)} - {""}
+    if body.new_password.strip().lower() in identifiers:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Password must not be your email or username")
 
+    was_first_login = bool(user.must_change_password)
     user.password_hash = password_hash.hash(body.new_password)
+    user.must_change_password = False
     reset_failed_logins(db, user)
+    log_activity(db=db, action="password_changed", user_id=user.id, resource_type="user",
+                 resource_id=str(user.id), details={"first_login": was_first_login})
     logger.info("Password changed user_id=%s", user.id)

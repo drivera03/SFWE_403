@@ -66,4 +66,3 @@ export async function unlockUser(userId) {
   }
 }
 
-export const signup = (email, password) => post("/auth/signup", { email, password });

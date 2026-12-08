@@ -1,9 +1,8 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Login from './pages/Login';
-import Signup from './pages/Signup';
 import ChangePassword from './pages/ChangePassword';
 import ProtectedRoute from './components/ProtectedRoute';
 import RoleRoute from './components/RoleRoute';
@@ -26,6 +25,8 @@ import Checkout from './pages/Checkout';
 import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
+import LabInfo from './pages/LabInfo';
+import CreateAccount from './pages/CreateAccount';
 import Reports from './pages/Reports';
 import './index.css';
 
@@ -37,7 +38,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
+            {/* Accounts are created by the lab manager (ConOps 6.2.1); there is no self-signup. */}
+            <Route path="/signup" element={<Navigate to="/login" replace />} />
             <Route element={<ProtectedRoute />}>
               <Route
                 path="/change-password"
@@ -143,11 +145,21 @@ export default function App() {
                   </>
                 }
               />
+              <Route
+                path="/accounts/new"
+                element={
+                  <>
+                    <Navbar />
+                    <CreateAccount />
+                  </>
+                }
+              />
               <Route path="/equipment/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/equipment-maintenance" element={<EquipmentMaintenance />} />
               <Route path="/maintenance" element={<EquipmentMaintenance />} />
               <Route path="/machine-results" element={<MachineResults />} />
               <Route path="/inventory" element={<Inventory />} />
+              <Route path="/lab-info" element={<LabInfo />} />
               <Route path="/reports" element={<><Navbar /><Reports /></>} />
               <Route path="/reports/financial" element={<><Navbar /><Reports initialTab="financial" /></>} />
               <Route path="/reports/inventory" element={<><Navbar /><Reports initialTab="inventory" /></>} />

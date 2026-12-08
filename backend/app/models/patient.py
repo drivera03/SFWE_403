@@ -1,10 +1,13 @@
 from datetime import date, datetime, timezone
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from sqlalchemy import String, Date, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:  # only for the type annotation; tests.py imports this module
+    from app.models.tests import Test
 
 
 def now_utc() -> datetime:

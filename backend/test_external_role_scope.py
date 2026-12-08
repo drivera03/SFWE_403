@@ -39,9 +39,11 @@ def override_get_db():
 
 # Endpoints a patient or physician account may call.
 EXTERNAL_ALLOWED = {
-    "/auth/login", "/auth/signup", "/auth/me", "/auth/change-password", "/auth/switch-role",
+    "/auth/login", "/auth/logout", "/auth/signup", "/auth/me", "/auth/change-password",
+    "/auth/switch-role",
     "/notifications", "/notifications/{notification_id}/dismiss",
     "/results/mine",
+    "/lab-info",  # GET is public; PUT is lab-manager only (test_lab_info.py)
     "/health", "/db-check",
 }
 EXTERNAL_PREFIXES = ("/portal/", "/provider/")
