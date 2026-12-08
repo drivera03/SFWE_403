@@ -26,6 +26,7 @@ import UnmatchedResults from './pages/UnmatchedResults';
 import MachineResults from './pages/MachineResults';
 import NotFound from './pages/NotFound';
 import LabInfo from './pages/LabInfo';
+import CreateAccount from './pages/CreateAccount';
 import Reports from './pages/Reports';
 import './index.css';
 
@@ -141,6 +142,15 @@ export default function App() {
                   <>
                     <Navbar />
                     <UnlockUser />
+                  </>
+                }
+              />
+              <Route
+                path="/accounts/new"
+                element={
+                  <>
+                    <Navbar />
+                    <CreateAccount />
                   </>
                 }
               />

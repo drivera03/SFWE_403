@@ -168,6 +168,7 @@ export default function Navbar() {
   const isMachineResultsActive = location.pathname === '/unmatched-results';
   const isUnlockActive = location.pathname === '/unlock-accounts';
   const isLabInfoActive = location.pathname === '/lab-info';
+  const isCreateAccountActive = location.pathname === '/accounts/new';
   const isReportsActive = location.pathname.startsWith('/reports') || location.pathname === '/audit-trail';
   const isCheckoutActive = location.pathname.startsWith('/checkout') || location.pathname.startsWith('/purchases');
 
@@ -408,6 +409,23 @@ export default function Navbar() {
                       title="Unlock Accounts"
                     >
                       Unlock Users
+                    </Link>
+                  )}
+
+                  {isManager && (
+                    <Link
+                      to="/accounts/new"
+                      className="nav-link"
+                      style={{
+                        padding: '5px 8px',
+                        fontSize: '0.84rem',
+                        ...(isCreateAccountActive
+                          ? { color: '#ffffff', fontWeight: 700, borderBottom: '2px solid #ab0520' }
+                          : {}),
+                      }}
+                      title="Create a user account (staff, patient or provider)"
+                    >
+                      Create Account
                     </Link>
                   )}
 

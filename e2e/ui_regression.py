@@ -135,7 +135,7 @@ class UISuite:
         return ["/patients", f"/patients/{i['patient']}", f"/patients/{i['patient']}/edit",
                 f"/patients/{i['patient']}/tests", f"/patients/{i['patient']}/tests/{i['test']}",
                 "/tests/intake", "/inventory", "/equipment/maintenance", "/machine-results",
-                "/unmatched-results", "/reports", "/activity-logs", "/checkout", "/lab-info",
+                "/unmatched-results", "/reports", "/activity-logs", "/checkout", "/lab-info", "/accounts/new",
                 f"/purchases/{i['purchase']}/receipt", "/unlock-accounts", "/change-password"]
 
     def sweep_role(self, browser, role):
@@ -323,9 +323,26 @@ class UISuite:
         ctx.close()
 
     def flow_first_login(self, browser):
-        h = {"Authorization": f"Bearer {self.token('lab_manager')}"}
+        # The lab manager creates the account on the Create Account page (6.2.1)...
         email = f"ui-first-{RUN}@example.com"
-        self.api.post("/auth/register", headers=h, json={"email": email, "password": "Temp-pass1", "role": "technician"})
+        ctx, page, events = self.staff_session(browser, "lab_manager")
+        self.visit(page, events, "/accounts/new")
+        page.fill("#new-email", email)
+        page.fill("#new-password", "Temp-pass1")
+        page.select_option("#new-role", "technician")
+        page.click("#create-account-btn")
+        page.wait_for_timeout(1200)
+        self.shot(page, "flow_create_account")
+        self.check("6.2.1/UI", "lab manager creates an account from the Create Account page",
+                   page.locator("#account-created").count() == 1 and email in page.inner_text("#account-created"),
+                   page.inner_text("body")[:200])
+        ctx.close()
+        ctx, page, events = self.staff_session(browser, "technician")
+        self.visit(page, events, "/accounts/new")
+        self.check("6.2.1/UI", "other staff can't create accounts", page.locator("#create-account-form").count() == 0,
+                   "form shown to a technician")
+        ctx.close()
+        # ...and the new user must create their own password at first sign-in (6.2.3).
         ctx, page, events = self.open_session(browser)
         self.login(page, email, "Temp-pass1")
         page.wait_for_timeout(1500)
