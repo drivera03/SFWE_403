@@ -158,10 +158,11 @@ export default function Navbar() {
     !location.pathname.includes('intake') &&
     !location.pathname.endsWith('/new');
 
+  // "/new" covers /tests/new and /patients/:id/tests/new, but not /accounts/new.
   const isIntakeActive =
     location.pathname.includes('intake') ||
     location.pathname.startsWith('/tests') ||
-    location.pathname.endsWith('/new');
+    (location.pathname.endsWith('/new') && !location.pathname.startsWith('/accounts'));
 
   const isInventoryActive = location.pathname.startsWith('/inventory');
   const isMaintenanceActive = location.pathname.includes('maintenance');
