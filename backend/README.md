@@ -98,6 +98,7 @@ backend/
     critical_results.py      Critical-result detection rules
     critical_notifications.py / notifications.py
                              Notifications raised for critical results etc.
+    mailer.py                SMTP email (lockout notices to lab managers)
     migrations.py            Alembic upgrade run at startup
     migrate_*.py             One-off schema scripts for older databases
   alembic/                   Alembic environment and revisions

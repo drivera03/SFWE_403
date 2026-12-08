@@ -7,56 +7,93 @@ physicians sign in to their own read-only views of results.
 
 ## Contents
 
-- [Requirements](#requirements)
-- [Quick start (Docker)](#quick-start-docker)
+- [Build and run (recreating the system)](#build-and-run-recreating-the-system)
 - [Docker setup in detail](#docker-setup-in-detail)
-- [Demo accounts](#demo-accounts)
+- [Demo accounts](#demo-accounts) and [creating accounts](#creating-accounts)
 - [Roles and landing pages](#roles-and-landing-pages)
-- [Patient results portal](#patient-results-portal)
-- [Provider (ordering physician) view](#provider-ordering-physician-view)
+- [Laboratory information](#laboratory-information) · [Supply orders](#supply-orders)
+- [Patient results portal](#patient-results-portal) · [Provider view](#provider-ordering-physician-view)
 - [Running the tests](#running-the-tests)
 - [Database setup and migrations](#database-setup-and-migrations)
-- [Project layout](#project-layout) (more in [backend/README.md](backend/README.md) and [frontend/README.md](frontend/README.md))
-- [Feature reference](#feature-reference): JWT, inventory deduction, machine-result upload and staging
+- [File guide](#file-guide): what every file contains
+- [Feature reference](#feature-reference): JWT, inventory deduction, machine results, reports, audit log, integrations
 
-## Requirements
+## Build and run (recreating the system)
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (includes Docker Compose v2)
-- Git
+CLMS is a web application, so its "executable" is a set of **Docker images**
+built from this repository and started together by Docker Compose:
 
-Confirm Docker is installed:
+| Container | Built from | What runs in it | Port |
+| --------- | ---------- | --------------- | ---- |
+| `clms_backend` | `backend/Dockerfile`: Python 3.13 + `backend/requirements.txt` | FastAPI REST API (`backend/app`) | 8000 |
+| `clms_frontend` | `frontend/Dockerfile`: Node 20 + `frontend/package.json` | React web app (Vite) | 5173 |
+| `clms_db` | `postgres:16` image | PostgreSQL database (data in the `pgdata` volume) | 5432 |
+| `clms_mailpit` | `axllent/mailpit` image | Development email inbox (lockout emails) | 8025 |
+
+These steps rebuild and start the whole system from a fresh clone on Windows,
+macOS or Linux.
+
+**1. Install the prerequisites:** [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+(includes Docker Compose v2) and Git. Start Docker Desktop, then check:
 
 ```sh
 docker --version
 docker compose version
 ```
 
-Node.js and Python are only needed if you want to run the frontend or backend
-outside Docker (Node 20, Python 3.13 match the containers).
+**2. Get the source code:**
 
-## Quick start (Docker)
+```sh
+git clone https://github.com/drivera03/SFWE_403.git
+cd SFWE_403
+```
 
-1. Clone the repo:
+**3. Build the images and start every service:**
 
-   ```sh
-   git clone https://github.com/drivera03/SFWE_403.git
-   cd SFWE_403
-   ```
+```sh
+docker compose up -d --build
+```
 
-2. Make sure Docker Desktop is open and running.
+The first build downloads the base images and installs the Python and Node
+dependencies (a few minutes). On first start the backend creates the database
+tables, applies the Alembic migrations, and seeds demo accounts, patients,
+physicians, instruments, inventory and results. Watch it with
+`docker compose logs -f backend` until it prints `Application startup complete.`
 
-3. Build and start everything:
+**4. Check that it works:**
 
-   ```sh
-   docker compose up -d --build
-   ```
+- http://localhost:8000/health returns `{"status":"ok"}`.
+- Open http://localhost:5173 and sign in as the lab manager
+  `mason@example.com` / `password456` (all accounts: [Demo accounts](#demo-accounts)).
 
-4. Open http://localhost:5173 and sign in with one of the [demo accounts](#demo-accounts).
+**5. Run the tests (optional):**
 
-The first startup creates the database tables, applies Alembic migrations, and
-seeds demo users, physicians, instruments, inventory, and demo results. This
-takes a few seconds after the containers start; check progress with
-`docker compose logs -f backend`.
+```sh
+docker compose exec backend python -m unittest discover -p "test_*.py"   # backend unit tests
+docker compose exec frontend npm run lint                                  # frontend lint
+```
+
+The end-to-end suites are described in [Running the tests](#running-the-tests).
+
+**Production build of the frontend (optional).** The `frontend` container runs
+the Vite development server. To produce the static, optimized web app that any
+web server can host:
+
+```sh
+docker compose exec frontend npm run build    # writes frontend/dist/
+```
+
+**Stopping and rebuilding:**
+
+| Task | Command |
+| ---- | ------- |
+| Stop (data is kept) | `docker compose down` |
+| Start again | `docker compose up -d` |
+| After pulling changes (always safe) | `docker compose up -d --build` |
+| Start over with an empty database | `docker compose down -v && docker compose up -d --build` |
+
+To run without Docker, see [backend/README.md](backend/README.md#running-without-docker)
+and [frontend/README.md](frontend/README.md#running).
 
 ### Application URLs
 
@@ -82,13 +119,14 @@ log records who was notified and the email status (`sent`,
 
 ## Docker setup in detail
 
-`docker-compose.yml` defines three services:
+`docker-compose.yml` defines four services:
 
 | Service    | Container       | Port | Details |
 | ---------- | --------------- | ---- | ------- |
 | `db`       | `clms_db`       | 5432 | PostgreSQL 16. Data is kept in the `pgdata` named volume. |
 | `backend`  | `clms_backend`  | 8000 | FastAPI on Python 3.13, run with `uvicorn --reload`. `./backend` is mounted into the container. |
 | `frontend` | `clms_frontend` | 5173 | Vite dev server on Node 20. `./frontend` is mounted; `node_modules` stays inside the container. |
+| `mailpit`  | `clms_mailpit`  | 8025 | Development mail catcher: every email the backend sends appears at http://localhost:8025. |
 
 ### Environment variables
 
@@ -101,6 +139,7 @@ The Compose file sets everything the stack needs for local development, so no
 | `SECRET_KEY` | backend | `your-secret-key-here` | JWT signing secret (placeholder – local only) |
 | `ALGORITHM` | backend | `HS256` | JWT algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | backend | `30` | Token lifetime |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_FROM` | backend | `mailpit`, `1025`, `false`, `CLMS <no-reply@clms.local>` | Outgoing email (see [Email](#email)); `SMTP_USERNAME`/`SMTP_PASSWORD` for a real server |
 | `VITE_API_BASE_URL` | frontend | `http://127.0.0.1:8000` | Backend URL used by the browser |
 | `CHOKIDAR_USEPOLLING` | frontend | `true` | Makes hot reload work with mounted volumes |
 
@@ -144,9 +183,13 @@ docker compose up -d --build --renew-anon-volumes frontend
 
 ### Troubleshooting
 
-- **Port already in use (5432, 8000, or 5173):** stop the other process (often a
+- **Port already in use (5432, 8000, 5173 or 8025):** stop the other process (often a
   local Postgres or another dev server), or change the host port in
   `docker-compose.yml`, e.g. `"5433:5432"`.
+- **Sign-in shows "Cannot reach the server" / network error:** the backend is
+  not running. Run `docker compose logs backend`. An error such as
+  `cannot import name 'command' from 'alembic'` means the image is older than
+  `backend/requirements.txt`; rebuild it with `docker compose up -d --build`.
 - **Backend keeps restarting:** run `docker compose logs backend`. A failed
   migration stops startup on purpose. If your local data is disposable, reset
   the database with `docker compose down -v`.
@@ -182,9 +225,12 @@ patient (Marcus Reyes) with a critical potassium and a preliminary result.
 
 - **There is no self-signup.** Only the lab manager creates accounts (ConOps
   6.2.1); `POST /auth/signup` returns 403 and `/signup` redirects to sign-in.
-- **All accounts** are created by a lab manager with `POST /auth/register`. The
-  `role` is required, and the same password rules apply (8 characters to 72 bytes).
-  Patient and physician accounts must be linked to an existing record:
+- **In the app:** sign in as a lab manager and open **Create Account**
+  (`/accounts/new`). Enter the email, a temporary password and the role; for a
+  patient or provider account, also pick their patient or physician record.
+- **Through the API:** `POST /auth/register` (lab manager token). The `role` is
+  required, and passwords must be 8 characters to 72 bytes. Patient and
+  physician accounts must be linked to an existing record:
 
   ```json
   { "email": "pat@example.com", "password": "changeme123", "role": "patient", "patient_id": 3 }
@@ -374,27 +420,317 @@ foreign key missing.
 If your local database is in a confusing state and the data is disposable, the
 simplest fix is a reset: `docker compose down -v && docker compose up -d --build`.
 
-## Project layout
+## File guide
 
-```
-backend/
-  app/
-    main.py            FastAPI app, startup (migrations, schema columns, seeding)
-    models/            SQLAlchemy models
-    schemas/           Pydantic request/response models
-    routers/           API endpoints (auth, patients, tests, portal, provider, ...)
-    seed.py            Demo data created on startup
-  alembic/             Alembic migrations
-  samples/             Example machine-result files
-  test_*.py            Backend tests
-frontend/
-  src/
-    pages/             Screens (PatientPortal, ProviderDashboard, ...)
-    components/        Shared UI (Navbar, ProtectedRoute, RoleRoute, charts, ...)
-    services/          API clients
-    utils/roleHome.js  Home page for each role
-docker-compose.yml     db, backend, frontend services
-```
+What every file in the repository contains. More detail on the backend and
+frontend internals is in [backend/README.md](backend/README.md) and
+[frontend/README.md](frontend/README.md).
+
+### Repository root
+
+| File | Contents |
+| ---- | -------- |
+| `README.md` | This guide: how to build and run the system, features, and what each file contains |
+| `docker-compose.yml` | Defines the four containers (database, backend, frontend, Mailpit), their ports, settings and the `pgdata` volume |
+| `.gitignore` | Files git should not track (Python caches, `node_modules`, `.env`, build output, test screenshots) |
+
+### `backend/`: configuration and tooling
+
+| File | Contents |
+| ---- | -------- |
+| `backend/Dockerfile` | Builds the backend image: Python 3.13, installs `requirements.txt`, runs the API with uvicorn on port 8000 |
+| `backend/requirements.txt` | Python dependencies (FastAPI, SQLAlchemy, Alembic, psycopg2, PyJWT, pwdlib/argon2, bcrypt, ...) |
+| `backend/.env.example` | Example settings for running the backend outside Docker (database URL, JWT secret, SMTP email) |
+| `backend/README.md` | Backend developer guide: running with and without Docker, code layout, startup, auth, API overview, tests |
+| `backend/alembic.ini` | Alembic (database migration tool) configuration |
+| `backend/alembic/README` | Note on the Alembic environment |
+| `backend/alembic/env.py` | Points Alembic at the app's database URL and model metadata |
+| `backend/alembic/script.py.mako` | Template for new migration files |
+| `backend/alembic/versions/0001_machine_results_raw.py` | Migration that creates the raw machine-result staging table |
+| `backend/seed_data.py` | Older standalone seed script (`python seed_data.py`); the app now seeds itself at startup (`app/seed.py`) |
+| `backend/samples/machine_results/README.md` | Describes the sample analyzer files |
+| `backend/samples/machine_results/hl7_results.txt` | Sample analyzer output in HL7 OBR/OBX segment format |
+| `backend/samples/machine_results/barcode_results.txt` | Sample analyzer output in pipe-delimited `BARCODE\|...` format |
+| `backend/samples/machine_results/key_value_results.txt` | Sample analyzer output in `BARCODE: / RESULT:` key-value format |
+| `backend/samples/machine_results/invalid_results.txt` | Malformed analyzer output, used to test error handling |
+
+### `backend/app/`: application core
+
+| File | Contents |
+| ---- | -------- |
+| `backend/app/__init__.py` | Marks `app` as a Python package |
+| `backend/app/main.py` | Creates the FastAPI app: CORS, startup (migrations, schema columns, seeding), router registration, `/health`, `/db-check` |
+| `backend/app/database.py` | Database engine, session factory, `Base` model class, `get_db` dependency |
+| `backend/app/security.py` | Password hashing and verification, JWT access-token creation and decoding |
+| `backend/app/dependencies.py` | `get_current_user` (token check, first-login password rule), `require_role`, and the role groups used for access control |
+| `backend/app/seed.py` | Demo data created on every startup if missing: accounts, physicians, instruments, inventory, standard stock, lab info, demo patient/provider results |
+| `backend/app/activity_logger.py` | `log_activity()`: writes activity-log (audit) entries |
+| `backend/app/activity_hooks.py` | Activity-log helpers for inventory changes, purchases and test results (incl. the ConOps 6.3.6 specimen fields) |
+| `backend/app/inventory.py` | Supplies each test type consumes, and stock deduction at test intake (earliest-expiring lot first, expired lots never used) |
+| `backend/app/barcode.py` | Generates and formats specimen barcodes |
+| `backend/app/hl7_parser.py` | Parses analyzer result files (ConOps 6.3.5 format, HL7 segments, BARCODE and key-value lines) |
+| `backend/app/hl7_matcher.py` | Matches parsed results to tests, stores them, flags critical values and notifies technicians |
+| `backend/app/machine_results.py` | Records analyzer results that could not be applied to a test (unmatched or duplicate) |
+| `backend/app/critical_results.py` | Critical (panic) value limits per test and the rule for flagging a result |
+| `backend/app/critical_notifications.py` | Creates and resolves technician notifications for critical results |
+| `backend/app/notifications.py` | Notification events for lockouts, low stock and expiring supplies (written to the server log) |
+| `backend/app/mailer.py` | Sends email over SMTP (lockout emails to lab managers); skips sending when SMTP isn't configured |
+| `backend/app/migrations.py` | Runs pending Alembic migrations at startup |
+| `backend/app/migrate_tests.py` | One-off script: creates the test-intake tables on an older database |
+| `backend/app/migrate_merge_lab_tests.py` | One-off script: merges the old `lab_tests` table into `tests` |
+| `backend/app/migrate_purchases.py` | One-off script: creates the purchases table and signature columns on an older database |
+
+### `backend/app/models/`: database tables (SQLAlchemy)
+
+| File | Contents |
+| ---- | -------- |
+| `backend/app/models/__init__.py` | Imports every model so all tables are registered |
+| `backend/app/models/user.py` | `User`: login account, role, lockout state, first-login flag, link to a patient or physician record |
+| `backend/app/models/patient.py` | `Patient`: name, date of birth, sex, address, phone, email, insurance |
+| `backend/app/models/tests.py` | `Test` (the lab test/order with sample, results, status, critical flag, delivery), `Physician`, `Instrument` |
+| `backend/app/models/inventory.py` | `InventoryItem`: a lot of a reagent, kit or consumable (quantity, lot/batch, expiry, reorder threshold, machine) |
+| `backend/app/models/supply_order.py` | `SupplyOrder`: an order for more supplies (ordered, received or cancelled) |
+| `backend/app/models/maintenance.py` | `MaintenanceLog`: calibration and maintenance records per instrument |
+| `backend/app/models/purchase.py` | `Purchase`: a point-of-sale transaction with items, payment type and signature |
+| `backend/app/models/activity_log.py` | `ActivityLog`: one audit-trail entry (who, what, when, details) |
+| `backend/app/models/notification.py` | `Notification`: a critical-result alert for a user |
+| `backend/app/models/machine_result.py` | `MachineResultFailure`: an analyzer result that could not be applied |
+| `backend/app/models/machine_result_raw.py` | `MachineResultRaw`: an uploaded analyzer file kept for processing |
+| `backend/app/models/lab_info.py` | `LabInfo`: the laboratory's name, website, address, owner, phone and hours |
+
+### `backend/app/schemas/`: request and response formats (Pydantic)
+
+| File | Contents |
+| ---- | -------- |
+| `backend/app/schemas/__init__.py` | Marks `schemas` as a package |
+| `backend/app/schemas/auth.py` | Login, registration, password change, token and user formats; valid roles |
+| `backend/app/schemas/patient.py` | Patient create/update/response formats |
+| `backend/app/schemas/test.py` | Test intake, update and response formats; physician, instrument, barcode and HL7 import formats |
+| `backend/app/schemas/inventory.py` | Inventory item, receive, availability, lot lookup, supply order and usage formats |
+| `backend/app/schemas/maintenance.py` | Maintenance log formats |
+| `backend/app/schemas/purchase.py` | Purchase and receipt formats; payment types and signature validation |
+| `backend/app/schemas/activity_log.py` | Activity-log and audit-log formats |
+| `backend/app/schemas/notification.py` | Notification format |
+| `backend/app/schemas/machine_result.py` | Machine-result failure formats |
+| `backend/app/schemas/machine_result_raw.py` | Staged analyzer upload formats |
+| `backend/app/schemas/portal.py` | Patient portal formats (only fields safe to show a patient) |
+| `backend/app/schemas/patient_result.py` | Patient-facing result formats for `/results/mine` |
+| `backend/app/schemas/provider.py` | Provider (physician) view formats |
+| `backend/app/schemas/result_delivery.py` | Result-delivery response format |
+| `backend/app/schemas/integration.py` | Request formats for the future EHR and accounting integrations |
+| `backend/app/schemas/lab_info.py` | Lab information formats |
+
+### `backend/app/routers/`: API endpoints
+
+| File | Endpoints |
+| ---- | --------- |
+| `backend/app/routers/__init__.py` | Marks `routers` as a package |
+| `backend/app/routers/auth.py` | `/auth`: login, logout, register (lab manager), change password, locked users, unlock, current user, role switch (manager testing aid) |
+| `backend/app/routers/patients.py` | `/patients`: list, create, view, update, delete patients |
+| `backend/app/routers/tests.py` | `/tests`: test intake, list, view, update results/status, delete, barcodes, physicians, instruments, HL7 import |
+| `backend/app/routers/inventory.py` | `/inventory`: stock list, low stock, expiring, receive, availability check, lot lookup, record usage, remove, supply orders |
+| `backend/app/routers/maintenance.py` | `/maintenance`, `/equipment/maintenance`: equipment maintenance logs |
+| `backend/app/routers/purchases.py` | `/purchases`: checkout and receipts |
+| `backend/app/routers/reports.py` | `/reports`: financial, inventory, operational and compliance (CSV) reports |
+| `backend/app/routers/activity_logs.py` | `/activity-logs`: searchable activity log (lab manager) |
+| `backend/app/routers/audit_log.py` | `/audit-log`: paginated audit trail (lab manager) |
+| `backend/app/routers/notifications.py` | `/notifications`: the signed-in user's critical-result alerts |
+| `backend/app/routers/machine_results.py` | `/machine-results/failures`: review and resolve unmatched analyzer results |
+| `backend/app/routers/machine_results_staging.py` | `/machine-results/ingest`, `/machine-results/unmatched`: analyzer file uploads |
+| `backend/app/routers/results.py` | `/results`: deliver (release) validated results; a patient's own results |
+| `backend/app/routers/portal.py` | `/portal`: patient portal (own record and results only) |
+| `backend/app/routers/provider.py` | `/provider`: provider view (their patients' tests only) |
+| `backend/app/routers/lab_info.py` | `/lab-info`: read (public) and update (lab manager) laboratory information |
+| `backend/app/routers/integrations.py` | `/integrations`: documented stubs for future EHR and accounting integration |
+
+### `backend/`: tests (`python -m unittest discover -p "test_*.py"`)
+
+Each file tests one area against an in-memory SQLite database.
+
+| File | Tests |
+| ---- | ----- |
+| `backend/test_register.py` | Account registration by the lab manager |
+| `backend/test_signup.py` | Public self-signup is refused (only the lab manager creates accounts) |
+| `backend/test_first_login_password.py` | Users must create their own password at first sign-in |
+| `backend/test_auth_features.py` | Login, tokens, role checks and password change |
+| `backend/test_unlock.py` | Account lockout and unlock by the lab manager |
+| `backend/test_lockout_email.py` | Lab managers are emailed when an account locks |
+| `backend/test_login_logging.py` | Logins, failed logins, lockouts and logouts are logged |
+| `backend/test_switch_role.py` | Role switcher is lab-manager only and never changes stored roles |
+| `backend/test_user_model.py` | User model and schema upgrade |
+| `backend/test_new_features.py` | Registration, role-based access and related account features |
+| `backend/test_patients.py` | Patient create, update, delete and permissions |
+| `backend/test_test_intake.py` | Test intake, required fields and validation |
+| `backend/test_intake_presets.py` | Every Test Intake preset has supplies and can be ordered |
+| `backend/test_barcode_and_reagents.py` | One-time barcode printing and the expired-reagent block |
+| `backend/test_result_roles.py` | Who may enter and validate results |
+| `backend/test_critical_results.py` | Critical-result flagging |
+| `backend/test_notifications.py` | Critical-result notifications |
+| `backend/test_hl7_parser.py` | HL7 parsing and merging results into tests |
+| `backend/test_hl7_parser_unit.py` | Parser-only tests using the sample files |
+| `backend/test_conops_machine_format.py` | The ConOps 6.3.5 machine format, and critical flagging on import |
+| `backend/test_machine_results.py` | Machine-result failure review |
+| `backend/test_machine_results_ingest.py` | Analyzer file uploads |
+| `backend/test_machine_results_raw.py` | Raw staging table migration and storage |
+| `backend/test_machine_results_unmatched.py` | Unmatched upload listing |
+| `backend/test_inventory.py` | Inventory listing, receiving, alerts and removal |
+| `backend/test_inventory_usage.py` | Lab manager records supplies used |
+| `backend/test_supply_orders.py` | Supply ordering (lab manager) and receiving |
+| `backend/test_maintenance.py` | Equipment maintenance logs |
+| `backend/test_purchases.py` | Checkout, payment types, signature and receipts |
+| `backend/test_reports.py` | Financial, inventory and operational reports and their access rules |
+| `backend/test_compliance_report.py` | Compliance (CDC-style) CSV export |
+| `backend/test_activity_hooks.py` | Activity-log entries written by each action |
+| `backend/test_activity_logs.py` | Activity-log search and filters |
+| `backend/test_audit_log.py` | Audit trail pagination |
+| `backend/test_specimen_activity_log.py` | Test activity log has the ConOps 6.3.6 fields |
+| `backend/test_lab_info.py` | Laboratory information storage and permissions |
+| `backend/test_portal.py` | Patient portal shows only the patient's own results |
+| `backend/test_patient_results.py` | Patient results API and patient account linking |
+| `backend/test_result_delivery.py` | Releasing validated results |
+| `backend/test_provider.py` | Provider view shows only their patients' tests |
+| `backend/test_external_role_scope.py` | Every staff endpoint refuses patient and provider accounts |
+
+### `e2e/`: end-to-end regression suites
+
+| File | Contents |
+| ---- | -------- |
+| `e2e/api_regression.py` | Exercises every role and workflow against the running system through the API; each check is tagged with its ConOps/MVP requirement |
+| `e2e/ui_regression.py` | Drives the web app in a real browser (Playwright) as every role and walks the key workflows |
+| `e2e/requirements.txt` | Python packages the suites need (httpx, playwright) |
+
+### `frontend/`: configuration
+
+| File | Contents |
+| ---- | -------- |
+| `frontend/Dockerfile` | Builds the frontend image: Node 20, installs dependencies, runs the Vite server on port 5173 |
+| `frontend/.dockerignore` | Files left out of the frontend image |
+| `frontend/package.json` | Frontend dependencies (React, React Router, Axios, Vite, ESLint) and scripts (`dev`, `build`, `lint`, `preview`) |
+| `frontend/package-lock.json` | Exact dependency versions, for reproducible installs |
+| `frontend/vite.config.js` | Vite build and dev-server configuration |
+| `frontend/eslint.config.js` | Lint rules for the frontend code |
+| `frontend/index.html` | HTML page the React app is mounted into |
+| `frontend/.env.example` | Example frontend settings (`VITE_API_BASE_URL`) for running outside Docker |
+| `frontend/.gitignore` | Frontend files git should not track |
+| `frontend/README.md` | Frontend developer guide: running, routing and access control, layout |
+| `frontend/public/favicon.svg` | Browser tab icon |
+
+### `frontend/src/`: app entry and shared code
+
+| File | Contents |
+| ---- | -------- |
+| `frontend/src/main.jsx` | Starts the React app |
+| `frontend/src/App.jsx` | All page routes and which roles may open them |
+| `frontend/src/index.css` | Global styles and colors |
+| `frontend/src/context/AuthContext.jsx` | Signed-in user and token: login, logout, profile reload, role switch |
+| `frontend/src/hooks/useAuth.js` | Hook to read the signed-in user |
+| `frontend/src/hooks/useCriticalNotifications.js` | Polls critical-result alerts for technicians |
+| `frontend/src/utils/roleHome.js` | Home page for each role after sign-in |
+| `frontend/src/utils/results.js` | Which roles may enter and validate results |
+| `frontend/src/utils/payment.js` | Accepted payment types |
+| `frontend/src/utils/pricing.js` | Default test prices used to pre-fill checkout |
+
+### `frontend/src/pages/`: screens
+
+| File | Screen |
+| ---- | ------ |
+| `frontend/src/pages/Home.jsx` | Public landing page |
+| `frontend/src/pages/Login.jsx` | Sign-in |
+| `frontend/src/pages/ChangePassword.jsx` | Change password, and "Create your password" at first sign-in |
+| `frontend/src/pages/CreateAccount.jsx` | Lab manager creates staff, patient and provider accounts |
+| `frontend/src/pages/UnlockUser.jsx` | Lab manager unlocks locked accounts |
+| `frontend/src/pages/Patients.jsx` | Patient list, search and registration |
+| `frontend/src/pages/PatientDetail.jsx` | One patient's record |
+| `frontend/src/pages/PatientEdit.jsx` | Edit a patient (demographics, contact, insurance) |
+| `frontend/src/pages/PatientTests.jsx` | A patient's test history |
+| `frontend/src/pages/TestIntake.jsx` | Test intake form with presets |
+| `frontend/src/pages/TestDetail.jsx` | One test: details, barcode, results and validation |
+| `frontend/src/pages/UnmatchedResults.jsx` | Review analyzer results that could not be applied |
+| `frontend/src/pages/MachineResults.jsx` | Upload analyzer result files for staging |
+| `frontend/src/pages/Inventory.jsx` | Inventory: stock, alerts, supply orders, receiving, removal, lot lookup |
+| `frontend/src/pages/EquipmentMaintenance.jsx` | Equipment maintenance history and new entries |
+| `frontend/src/pages/Checkout.jsx` | Point-of-sale checkout |
+| `frontend/src/pages/PurchaseReceipt.jsx` | View and print a receipt |
+| `frontend/src/pages/Reports.jsx` | Reports dashboard (financial, inventory, operational, compliance, audit trail) |
+| `frontend/src/pages/ActivityLogs.jsx` | Searchable activity log |
+| `frontend/src/pages/LabInfo.jsx` | Laboratory information (edit for lab managers) |
+| `frontend/src/pages/PatientPortal.jsx` | Patient portal: the patient's own results and trends |
+| `frontend/src/pages/PatientPortalResult.jsx` | Patient portal: one result |
+| `frontend/src/pages/ProviderDashboard.jsx` | Provider view: their patients' tests |
+| `frontend/src/pages/ProviderTestDetail.jsx` | Provider view: one test |
+| `frontend/src/pages/NotFound.jsx` | Page-not-found screen |
+
+### `frontend/src/components/`: reusable UI
+
+| File | Contents |
+| ---- | -------- |
+| `frontend/src/components/Navbar.jsx` | Top navigation for staff (links per role, alerts, role switcher for lab managers) |
+| `frontend/src/components/ProtectedRoute.jsx` | Requires sign-in; sends first-login users to create their password |
+| `frontend/src/components/RoleRoute.jsx` | Limits a group of pages to certain roles |
+| `frontend/src/components/AuthLayout.jsx` | Card layout for sign-in and account pages |
+| `frontend/src/components/PatientList.jsx` | Patient table with search |
+| `frontend/src/components/DeleteConfirmModal.jsx` | Confirmation dialog before deleting a patient |
+| `frontend/src/components/BarcodePrintButton.jsx` | Prints a specimen barcode once (specimen collectors) |
+| `frontend/src/components/CriticalResult.jsx` | Critical badge, button and detail dialog |
+| `frontend/src/components/CriticalNotifications.jsx` | Critical results section of the Alerts popup |
+| `frontend/src/components/InventoryNotificationModal.jsx` | Alerts popup (low stock, expiring supplies, critical results) |
+| `frontend/src/components/LowStockBanner.jsx` | Low-stock list |
+| `frontend/src/components/ExpiringSoonAlert.jsx` | Supplies expiring within 30 days |
+| `frontend/src/components/InventoryRemovalForm.jsx` | Remove an inventory item with a reason |
+| `frontend/src/components/LotLookup.jsx` | Look up supplies and tests by lot or batch number |
+| `frontend/src/components/SupplyOrders.jsx` | Supply orders: order (lab manager), receive, cancel |
+| `frontend/src/components/RecordUsageModal.jsx` | Lab manager records supplies used |
+| `frontend/src/components/HL7ImportModal.jsx` | Paste or upload analyzer results and apply them to tests |
+| `frontend/src/components/CheckoutForm.jsx` | Cart, payment type and signature form |
+| `frontend/src/components/PaymentTypeSelector.jsx` | Cash / debit / credit selector |
+| `frontend/src/components/SignaturePad.jsx` | Drawn customer signature |
+| `frontend/src/components/PointOfSaleModal.jsx` | Checkout dialog opened from a patient's record |
+| `frontend/src/components/ResultTrendChart.jsx` | Chart of a test's results over time with the normal range |
+| `frontend/src/components/Icons.jsx` | SVG icons |
+| `frontend/src/components/Hero.jsx` | Landing page: header section |
+| `frontend/src/components/Features.jsx` | Landing page: features section |
+| `frontend/src/components/Benefits.jsx` | Landing page: benefits section |
+| `frontend/src/components/Roles.jsx` | Landing page: roles section |
+| `frontend/src/components/CTA.jsx` | Landing page: call-to-action section |
+| `frontend/src/components/Footer.jsx` | Landing page footer |
+| `frontend/src/components/reports/FinancialReportView.jsx` | Financial report tab |
+| `frontend/src/components/reports/InventoryReportView.jsx` | Inventory report tab |
+| `frontend/src/components/reports/OperationalReportView.jsx` | Operational report tab (turnaround, machines, maintenance) |
+| `frontend/src/components/reports/ComplianceReportView.jsx` | Compliance export tab |
+| `frontend/src/components/reports/AuditTrailView.jsx` | Audit trail tab |
+
+### `frontend/src/services/`: API calls
+
+| File | Calls |
+| ---- | ----- |
+| `frontend/src/services/api.js` | Shared HTTP client (adds the sign-in token); login, logout, register, patients |
+| `frontend/src/services/auth.js` | Change password, locked users, unlock |
+| `frontend/src/services/patients.js` | Patient search, create, delete |
+| `frontend/src/services/tests.js` | Tests, physicians, instruments, HL7 import |
+| `frontend/src/services/inventory.js` | Inventory, alerts, receiving, removal, lot lookup, supply orders, usage |
+| `frontend/src/services/maintenance.js` | Maintenance logs |
+| `frontend/src/services/notifications.js` | Critical-result notifications |
+| `frontend/src/services/machineResults.js` | Unmatched analyzer results |
+| `frontend/src/services/machineResultUploads.js` | Analyzer file uploads |
+| `frontend/src/services/activityLogs.js` | Activity log |
+| `frontend/src/services/reports.js` | Reports and audit trail |
+| `frontend/src/services/labInfo.js` | Laboratory information |
+| `frontend/src/services/portal.js` | Patient portal |
+| `frontend/src/services/provider.js` | Provider view |
+
+### `frontend/src/styles/`: page styles
+
+| File | Styles for |
+| ---- | ---------- |
+| `frontend/src/styles/auth.css` | Sign-in and account pages |
+| `frontend/src/styles/landing.css` | Landing page |
+| `frontend/src/styles/patients.css` | Patients, tests, intake, inventory and shared forms/modals |
+| `frontend/src/styles/critical.css` | Critical-result badges and dialogs |
+| `frontend/src/styles/machine-results.css` | Unmatched machine results page |
+| `frontend/src/styles/machine-result-uploads.css` | Machine result upload page |
+| `frontend/src/styles/reports.css` | Reports dashboard |
+| `frontend/src/styles/portal.css` | Patient portal |
+| `frontend/src/styles/provider.css` | Provider view |
 
 ## Feature reference
 
@@ -456,8 +792,10 @@ will fail verification. These sample credentials are for local development only.
 ### Automatic inventory deduction
 
 Submitting test intake (`POST /tests`) deducts the quantities configured in
-`backend/app/inventory.py` for that test name. Current supply lists cover Lipid
-Panel, Complete Blood Count, and Urinalysis. Add a supply list before ordering
+`backend/app/inventory.py` for that test name. Supply lists cover every Test
+Intake preset (CBC, Lipid Panel, CMP, Hemoglobin A1c, Urinalysis, TSH, Tissue
+Biopsy) and common abbreviations; startup seeds working stock for each
+(`STANDARD_STOCK` in `backend/app/seed.py`). Add a supply list before offering
 another test type; unconfigured names return 422.
 
 Unexpired lots are consumed in expiration order, with undated lots last. A lot
