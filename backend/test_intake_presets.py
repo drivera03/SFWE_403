@@ -29,6 +29,8 @@ def intake_presets() -> list[str]:
 
 
 class TestIntakePresets(unittest.TestCase):
+    # Reads the frontend source; inside the backend container only backend/ is mounted.
+    @unittest.skipUnless(INTAKE_PAGE.exists(), "frontend source not available (e.g. inside the backend container)")
     def test_every_intake_preset_has_a_supply_list(self):
         presets = intake_presets()
         self.assertGreaterEqual(len(presets), 7)
