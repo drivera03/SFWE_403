@@ -1,4 +1,3 @@
-import json
 import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-unit-testing-32charsmin")

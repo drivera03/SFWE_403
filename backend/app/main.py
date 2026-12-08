@@ -5,7 +5,7 @@ from app.migrations import upgrade_database
 from fastapi.middleware.cors import CORSMiddleware
 from app.seed import seed_demo_users
 from contextlib import asynccontextmanager
-from app.models import user
+from app import models  # noqa: F401  (registers every table before create_all)
 from app.routers import (
     auth,
     patients,

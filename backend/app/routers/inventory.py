@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.activity_hooks import INVENTORY_ORDERED, INVENTORY_REMOVED, INVENTORY_USED, log_inventory_change
 from app.activity_logger import log_activity
 from app.database import get_db
-from app.inventory import TEST_SUPPLIES, get_test_supplies
+from app.inventory import get_test_supplies
 from app.dependencies import LAB_MANAGER, LAB_STAFF_ROLES, SPECIMEN_COLLECTOR, require_role
 from app.models.inventory import InventoryItem
 from app.models.supply_order import ORDERED, RECEIVED, CANCELLED, SupplyOrder

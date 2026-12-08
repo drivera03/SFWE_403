@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from typing import Any
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
